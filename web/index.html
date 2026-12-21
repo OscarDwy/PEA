@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Mon PEA</title>
+<link rel="stylesheet" href="app.css?v=__V__">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">Mon PEA<small id="meta"></small></div>
+  <nav class="modes" id="modes" aria-label="Sections">
+    <button class="mode on" data-m="explore">Explorer</button>
+    <button class="mode" data-m="pf">Mon portefeuille</button>
+    <button class="mode" data-m="inv">Investir</button>
+  </nav>
+  <input class="search" id="q" type="search" placeholder="Rechercher…" aria-label="Rechercher">
+  <div class="chips" id="periods"></div>
+</header>
+
+<div class="layout" id="explore">
+  <aside>
+    <div class="seg" id="uni">
+      <button class="on" data-u="etf">ETF</button><button data-u="act">Actions</button><button data-u="all">Tous</button>
+    </div>
+    <button class="btn full" id="fltToggle" aria-expanded="false">Filtres et tri</button>
+    <div class="fbody">
+    <h4>Point de départ</h4>
+    <div class="presets" id="presets">
+      <button class="preset on" data-p="all"><b>Tout</b><span id="pAll"></span></button>
+      <button class="preset" data-p="core" data-tip="Indices larges, TER de 0,25 % au plus, encours d'au moins 100 M€ : la base habituelle d'un portefeuille."><b>Cœur</b>Indices larges</button>
+      <button class="preset" data-p="sat" data-tip="Secteurs, thèmes et facteurs : des paris plus ciblés, en complément du cœur."><b>Satellites</b>Secteurs, thèmes</button>
+      <button class="preset" data-p="fav"><b>Favoris</b><span id="favN">0</span> suivis</button>
+    </div>
+    <label class="opt gap" id="grpWrap" data-tip="Une seule carte par indice. Les parts disponibles (Acc, Dist, S-Acc) apparaissent en étiquettes sur la carte."><input type="checkbox" id="grpShares" checked> Une carte par indice</label>
+    <label class="opt" data-tip="Masque les titres qui ne peuvent pas être logés dans un PEA (foncières cotées par exemple)."><input type="checkbox" id="peaOnly" checked> Éligibles PEA seulement</label>
+    <h4>Trier par</h4>
+    <select class="sel" id="sort">
+      <option value="perf">Performance</option>
+      <option value="sh">Sharpe 3 ans</option>
+      <option value="vol">Volatilité 1 an (croissante)</option>
+      <option value="ter">TER (croissant)</option>
+      <option value="aum">Encours ou capitalisation</option>
+      <option value="hi52">Plus loin de son plus haut 52 sem.</option>
+      <option value="name">Nom</option>
+    </select>
+    <h4>Regrouper par</h4>
+    <select class="sel" id="groupBy"></select>
+    <div id="filters"></div>
+    <div id="terBox">
+      <h4>TER maximum</h4>
+      <input class="range" id="ter" type="range" min="0" max="0.8" step="0.05" value="0.8">
+      <div class="rangeval" id="terV"></div>
+    </div>
+    <h4 id="aumH">Encours minimum</h4>
+    <input class="range" id="aum" type="range" min="0" max="6" step="1" value="0">
+    <div class="rangeval" id="aumV"></div>
+    <button class="btn quiet full" id="reset">Réinitialiser les filtres</button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="podium" id="podium"></div>
+    <div class="secthead">
+      <h2 id="count"></h2>
+      <div class="tabs" id="views">
+        <button class="tab on" data-v="cards">Cartes</button>
+        <button class="tab" data-v="heat">Heatmap</button>
+        <button class="tab" data-v="scatter">Risque et rendement</button>
+      </div>
+    </div>
+    <div id="vCards"></div>
+    <div id="vHeat" hidden><div class="hwrap"><table class="heat" id="heat"></table></div></div>
+    <div id="vScatter" hidden>
+      <div class="ctrl" id="scCtrl"></div>
+      <div class="scbox"><canvas id="sc"></canvas></div>
+    </div>
+    <footer id="foot"></footer>
+  </main>
+</div>
+
+<main class="page" id="pf" hidden></main>
+<main class="page" id="inv" hidden></main>
+
+<div class="tray" id="tray">
+  <div id="pills" class="pills"></div>
+  <div class="sp"></div>
+  <button class="btn quiet" id="trayClear">Vider</button>
+  <button class="btn primary" id="trayGo">Comparer</button>
+</div>
+
+<div class="veil" id="veil"></div>
+<div class="drawer" id="drawer"></div>
+<div class="modal" id="modal"></div>
+<div class="dialog" id="dialog" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="vendor/chart.umd.js"></script>
+<script src="data/core.js?v=__V__"></script>
+<script src="js/core.js?v=__V__"></script>
+<script src="js/explore.js?v=__V__"></script>
+<script src="js/portfolio.js?v=__V__"></script>
+<script src="js/invest.js?v=__V__"></script>
+</body>
+</html>

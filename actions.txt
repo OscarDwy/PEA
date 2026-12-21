@@ -1,0 +1,124 @@
+# Actions du SBF 120 (composition au 21/09/2026, source : Euronext)
+# Format : ISIN;Symbole Yahoo (variantes séparées par |);Nom;Secteur;Pays;Éligible PEA (oui/non)
+# PEA : "non" pour les foncières cotées (SIIC), exclues du PEA. À confirmer sur la fiche Bourso avant un ordre.
+# Pour ajouter ou retirer une action, ajoute ou supprime une ligne.
+FR0012333284;ABVX.PA;Abivax;Health Care;France;oui
+FR0000120404;AC.PA;Accor;Consumer Discretionary;France;oui
+FR0010340141;ADP.PA;Aéroports de Paris;Industrials;France;oui
+FR001400J770;AF.PA;Air France-KLM;Industrials;France;oui
+FR0000120073;AI.PA;Air Liquide;Materials;France;oui
+NL0000235190;AIR.PA;Airbus;Industrials;France;oui
+FR0010220475;ALO.PA;Alstom;Industrials;France;oui
+FR0000071946;ATE.PA;Alten;Information Technology;France;oui
+FR0004125920;AMUN.PA;Amundi;Financials;France;oui
+LU0569974404;APAM.PA|APAM.AS;Aperam;Materials;Luxembourg;oui
+LU1598757687;MT.PA|MT.AS;ArcelorMittal;Materials;Luxembourg;oui
+FR0010481960;ARG.PA;Argan;Real Estate;France;non
+FR0010313833;AKE.PA;Arkema;Materials;France;oui
+FR001400X2S4;ATO.PA;Atos;Information Technology;France;oui
+FR0000120628;CS.PA;AXA;Financials;France;oui
+FR0013258662;AYV.PA;Ayvens;Industrials;France;oui
+FR0000120966;BB.PA;BIC;Industrials;France;oui
+FR0013280286;BIM.PA;bioMérieux;Health Care;France;oui
+FR0000131104;BNP.PA;BNP Paribas;Financials;France;oui
+FR0000039299;BOL.PA;Bolloré;Communication Services;France;oui
+FR0000120503;EN.PA;Bouygues;Industrials;France;oui
+FR0006174348;BVI.PA;Bureau Veritas;Industrials;France;oui
+FR0000125338;CAP.PA;Capgemini;Information Technology;France;oui
+FR0010828137;CARM.PA;Carmila;Real Estate;France;non
+FR0000120172;CA.PA;Carrefour;Consumer Staples;France;oui
+FR0010386334;CLARI.PA;Clariane;Health Care;France;oui
+FR0010667147;COFA.PA;Coface;Financials;France;oui
+FR0000064578;COV.PA;Covivio;Real Estate;France;non
+FR0000045072;ACA.PA;Crédit Agricole;Financials;France;oui
+FR0000120644;BN.PA;Danone;Consumer Staples;France;oui
+FR0014004L86;AM.PA;Dassault Aviation;Industrials;France;oui
+FR0014003TT8;DSY.PA;Dassault Systèmes;Information Technology;France;oui
+FR0010417345;DBV.PA;DBV Technologies;Health Care;France;oui
+FR0000053381;DBG.PA;Derichebourg;Industrials;France;oui
+FR0010908533;EDEN.PA;Edenred;Financials;France;oui
+FR0000130452;FGR.PA;Eiffage;Industrials;France;oui
+FR0012435121;ELIS.PA;Elis;Industrials;France;oui
+FR001400NLM4;EMEIS.PA;Emeis;Health Care;France;oui
+FR0010208488;ENGI.PA;Engie;Utilities;France;oui
+FR0000131757;ERA.PA;Eramet;Materials;France;oui
+FR0000121667;EL.PA;EssilorLuxottica;Health Care;France;oui
+FR0000121121;RF.PA;Eurazeo;Financials;France;oui
+FR0014000MR3;ERF.PA;Eurofins Scientific;Health Care;Luxembourg;oui
+NL0006294274;ENX.PA;Euronext;Financials;Netherlands;oui
+FR0010221234;ETL.PA;Eutelsat;Communication Services;France;oui
+FR0000062671;EXA.PA;Exail Technologies;Industrials;France;oui
+FR001400Q9V2;EXENS.PA;Exosens;Industrials;France;oui
+FR0000121147;FRVIA.PA;Forvia;Consumer Discretionary;France;oui
+FR0011726835;GTT.PA;GTT;Energy;France;oui
+FR0010040865;GFC.PA;Gecina;Real Estate;France;non
+FR0004163111;GNFT.PA;Genfit;Health Care;France;oui
+FR0010533075;GET.PA;Getlink;Industrials;France;oui
+FR0000052292;RMS.PA;Hermès;Consumer Discretionary;France;oui
+FR0000035081;ICAD.PA;Icade;Real Estate;France;non
+FR0010929125;IDL.PA;ID Logistics;Industrials;France;oui
+FR0000120859;NK.PA;Imerys;Materials;France;oui
+FR0013233012;IVA.PA;Inventiva;Health Care;France;oui
+FR0010259150;IPN.PA;Ipsen;Health Care;France;oui
+FR0000073298;IPS.PA;Ipsos;Communication Services;France;oui
+FR0000077919;DEC.PA;JCDecaux;Communication Services;France;oui
+FR0000121485;KER.PA;Kering;Consumer Discretionary;France;oui
+FR0000121964;LI.PA;Klépierre;Real Estate;France;non
+FR0000120321;OR.PA;L'Oréal;Consumer Staples;France;oui
+FR0013451333;FDJU.PA|FDJ.PA;FDJ United;Consumer Discretionary;France;oui
+FR0010307819;LR.PA;Legrand;Industrials;France;oui
+FR0000050353;FII.PA;Lisi;Industrials;France;oui
+FR0000121014;MC.PA;LVMH;Consumer Discretionary;France;oui
+FR0000053225;MMT.PA;M6;Communication Services;France;oui
+FR0000051070;MAU.PA;Maurel & Prom;Energy;France;oui
+FR0004065605;MEDCL.PA;Medincell;Health Care;France;oui
+FR0010241638;MERY.PA;Mercialys;Real Estate;France;non
+FR0000039620;MRN.PA;Mersen;Industrials;France;oui
+FR001400AJ45;ML.PA;Michelin;Consumer Discretionary;France;oui
+FR0011341205;NANO.PA;Nanobiotix;Health Care;France;oui
+FR0000044448;NEX.PA;Nexans;Industrials;France;oui
+FR0000124570;OPM.PA;OPmobility;Consumer Discretionary;France;oui
+FR0000133308;ORA.PA;Orange;Communication Services;France;oui
+FR0000120693;RI.PA;Pernod Ricard;Consumer Staples;France;oui
+NL0015001W49;PLX.PA;Pluxee;Financials;France;oui
+FR0000130577;PUB.PA;Publicis;Communication Services;France;oui
+FR0000130395;RCO.PA;Rémy Cointreau;Consumer Staples;France;oui
+FR0000131906;RNO.PA;Renault;Consumer Discretionary;France;oui
+FR0010451203;RXL.PA;Rexel;Industrials;France;oui
+FR0013269123;RUI.PA;Rubis;Utilities;France;oui
+FR0000073272;SAF.PA;Safran;Industrials;France;oui
+FR0000125007;SGO.PA;Saint-Gobain;Industrials;France;oui
+FR0000120578;SAN.PA;Sanofi;Health Care;France;oui
+FR0013154002;DIM.PA;Sartorius Stedim Biotech;Health Care;France;oui
+FR0000121972;SU.PA;Schneider Electric;Industrials;France;oui
+FR0010411983;SCR.PA;Scor;Financials;France;oui
+FR0000121709;SK.PA;SEB;Consumer Discretionary;France;oui
+LU0088087324;SESG.PA;SES;Communication Services;Luxembourg;oui
+FR0000130809;GLE.PA;Société Générale;Financials;France;oui
+FR0000121220;SW.PA;Sodexo;Consumer Discretionary;France;oui
+FR0013227113;SOI.PA;Soitec;Information Technology;France;oui
+BE0003470755;SOLB.PA|SOLB.BR;Solvay;Materials;Belgium;oui
+FR0000050809;SOP.PA;Sopra Steria;Information Technology;France;oui
+FR0012757854;SPIE.PA;Spie;Industrials;France;oui
+NL00150001Q9;STLAP.PA;Stellantis;Consumer Discretionary;Netherlands;oui
+NL0000226223;STMPA.PA;STMicroelectronics;Information Technology;France;oui
+NL0014559478;TE.PA;Technip Energies;Energy;France;oui
+FR0000051807;TEP.PA;Teleperformance;Industrials;France;oui
+FR0000054900;TFI.PA;TF1;Communication Services;France;oui
+FR0000121329;HO.PA;Thales;Industrials;France;oui
+FR0000120271;TTE.PA;TotalEnergies;Energy;France;oui
+FR0005691656;TRI.PA;Trigano;Consumer Discretionary;France;oui
+FR0000054470;UBI.PA;Ubisoft;Communication Services;France;oui
+FR0013326246;URW.PA;Unibail-Rodamco-Westfield;Real Estate;France;non
+FR0013176526;FR.PA;Valeo;Consumer Discretionary;France;oui
+FR0013506730;VK.PA;Vallourec;Energy;France;oui
+FR0004056851;VLA.PA;Valneva;Health Care;France;oui
+FR0000124141;VIE.PA;Veolia;Utilities;France;oui
+FR0000031775;VCT.PA;Vicat;Materials;France;oui
+FR0000125486;DG.PA;Vinci;Industrials;France;oui
+FR0000031577;VIRP.PA;Virbac;Health Care;France;oui
+FR001400PVN6;VIRI.PA;Viridien;Energy;France;oui
+FR0000127771;VIV.PA;Vivendi;Communication Services;France;oui
+FR0010282822;VU.PA;VusionGroup;Information Technology;France;oui
+FR0000121204;MF.PA;Wendel;Financials;France;oui
+FR00140182K6;WLN.PA;Worldline;Financials;France;oui
