@@ -289,7 +289,8 @@ def _world(assets, idx):
     cands = []
     for i in idx:
         txt = (assets[i]["name"] + " " + (assets[i].get("bench") or "")).lower()
-        if ("msci world" in txt or " monde" in txt) and not any(b in txt for b in bad):
+        if (("msci world" in txt or " monde" in txt) and assets[i].get("cat") == "Indice large"
+                and not any(b in txt for b in bad)):
             cands.append(i)
     print("ETF MSCI World pour le backtest : %s" % (", ".join(assets[i]["name"] for i in cands) or "aucun"))
     return min(cands, key=lambda i: assets[i]["w0"]) if cands else None

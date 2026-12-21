@@ -40,7 +40,7 @@ function renderPlan(box) {
         <div class="sltxt" id="sliderTxt">${sliderText(sweet, sel)}</div>
         <input id="slider" type="range" min="0" max="${sweet.pts.length - 1}" step="1" value="${sel}">
         <div class="ends"><span>Plus calme</span><span>Plus risqué</span></div>
-        ${o.slider != null && sel !== sweet.best ? `<button class="link" id="sliderReset">Revenir au point recommandé</button>` : ""}
+        ${o.slider != null && sel !== sweet.best ? `<button class="link" id="sliderReset">Revenir à la diversification maximale</button>` : ""}
       </div>` : ""}
 
       ${o.method === "cible" ? targetHTML(P) : ""}
@@ -77,7 +77,7 @@ function renderPlan(box) {
 
 function sliderText(fr, k) {
   const p = fr.pts[k];
-  return `${k === fr.best ? "Point recommandé, " : ""}volatilité ${pctAbs(p.vol, 1)} par an`;
+  return `${k === fr.best ? "Diversification maximale, " : ""}volatilité ${pctAbs(p.vol, 1)} par an`;
 }
 const lockSVG = on => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${on ? "M8 11V7a4 4 0 0 1 8 0v4" : "M8 11V7a4 4 0 0 1 7.5-2"}"/></svg>`;
 
@@ -170,7 +170,7 @@ function drawMap(R) {
   const sets = [];
   const fr = R.full.fr;
   if (fr) sets.push({label: "Meilleurs portefeuilles", data: fr.pts.map(p => ({x: p.vol * 100, y: p.bets})), showLine: true, borderColor: "#3b4759", backgroundColor: "#3b4759", pointRadius: 0, borderWidth: 2, borderDash: [5, 4]});
-  if (fr) sets.push({label: "Recommandé", data: [{x: fr.pts[fr.best].vol * 100, y: fr.pts[fr.best].bets}], pointRadius: 5, pointStyle: "circle", borderColor: "#8b97a6", backgroundColor: "transparent", borderWidth: 1.5});
+  if (fr) sets.push({label: "Diversification maximale", data: [{x: fr.pts[fr.best].vol * 100, y: fr.pts[fr.best].bets}], pointRadius: 5, pointStyle: "circle", borderColor: "#8b97a6", backgroundColor: "transparent", borderWidth: 1.5});
   if (R.before && R.before.vol != null) sets.push({label: "Aujourd'hui", data: [{x: R.before.vol * 100, y: R.before.bets}], pointRadius: 6, backgroundColor: SER[1], borderColor: SER[1]});
   if (R.after && R.after.vol != null) sets.push({label: "Après les ordres", data: [{x: R.after.vol * 100, y: R.after.bets}], pointRadius: 6, backgroundColor: SER[0], borderColor: SER[0]});
   killChart("map");

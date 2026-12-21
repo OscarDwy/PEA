@@ -156,7 +156,7 @@ function heldHTML(P, snap) {
   const betTxt = b == null ? "" : nLines === 1 ? "Une seule ligne : un seul pari."
     : `Tes ${nLines} lignes se comportent comme <b>${num(b, 1)}</b> placement${b >= 1.95 ? "s" : ""} indépendant${b >= 1.95 ? "s" : ""}.`
       + (b < nLines * 0.6 ? " Elles montent et baissent en grande partie ensemble." : " Elles se complètent bien.");
-  const facRows = f ? f.named.map(x => [x.f.label, x.share, x]).concat([["Propre à chaque titre ou à de petits groupes", f.rest, null]])
+  const facRows = f ? f.named.map(x => [x.f.label, x.share, x]).concat([["Autres facteurs et risque propre à chaque titre", f.rest, null]])
     .filter(x => x[1] >= 0.005).sort((x, y) => y[1] - x[1]) : [];
   const lean = x => !x || !x.f.trait ? "" : `<small class="${x.dir > 0 ? "" : "muted"}">${x.dir > 0 ? "tu en as plus que la moyenne" : "tu en as moins que la moyenne"}</small>`;
   return `<div class="held">

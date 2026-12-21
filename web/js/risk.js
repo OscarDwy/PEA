@@ -125,7 +125,7 @@ const RK = (() => {
    Que faire : du portefeuille actuel aux ordres à passer
    ========================================================================== */
 const METHODS = {
-  div: {name: "Diversification maximale", tag: "recommandée",
+  div: {name: "Diversification maximale", tag: "par défaut",
     help: "Le plus de paris indépendants possible, sans prévoir les rendements. Le curseur va du plus calme au plus risqué."},
   rp: {name: "Parité de risque", tag: "",
     help: "Chaque ligne apporte la même part du risque total. Plus de lignes, chacune plus petite."},
