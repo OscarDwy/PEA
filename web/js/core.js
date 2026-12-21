@@ -78,6 +78,7 @@ const TIP = {
   hist: "Période passée sur laquelle sont mesurés le rendement, la volatilité et le Sharpe qui servent au classement.",
   crit: "Tes règles personnelles : pays ou secteurs à éviter ou à limiter, titres à écarter. Elles s'appliquent à toutes les propositions du site.",
   dist: "Part du portefeuille qu'il faudrait déplacer pour coller exactement à ta cible. 0 % : tu y es.",
+  ret: "Rendement moyen des 3 dernières années, corrigé pour ne pas surestimer les titres qui ont monté par chance (méthode de Bayes-Stein). Une estimation, pas une promesse.",
   bad: "La baisse à laquelle s'attendre environ une année sur vingt : 1,65 fois la volatilité. Une estimation, pas un plancher."
 };
 const q = (k, right) => `<span class="q${right ? " tipr" : ""}" data-tip="${TIP[k]}">?</span>`;
@@ -90,7 +91,7 @@ const DEFAULTS = () => ({
   target: [],                                                   // ma cible : [{id, w}] (w en %)
   sc: {list: [{name: "Scénario 1", lines: [], init: false}], active: 0},
   set: {rf: null, add: 500, win: 3, stocks: false, sells: false, crit: CRIT0(),
-    method: "div", slider: null, locks: [], cap: 0.4, maxNew: 3, moreOpen: false}
+    method: "sharpe", slider: null, locks: [], cap: 0.4, maxNew: 3, moreOpen: false}
 });
 /* complète un état lu (navigateur ou fichier importé) avec les réglages apparus depuis */
 function normalize(s) {
@@ -492,7 +493,7 @@ function setMode(m) {
   MODE = m;
   document.body.className = "m-" + m;
   document.querySelectorAll("#modes .mode").forEach(b => b.classList.toggle("on", b.dataset.m === m));
-  ["explore", "pf"].forEach(x => { $(x).hidden = x !== m; });
+  ["explore", "pf", "an"].forEach(x => { $(x).hidden = x !== m; });
   RENDER[m] && RENDER[m]();
   window.scrollTo(0, 0);
 }

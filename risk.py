@@ -14,13 +14,17 @@ Corrélations
 Volatilités
   Sur la dernière année, séparément des corrélations.
 
+Rendements attendus
+  Moyenne des 3 dernières années, rapprochée de celle du portefeuille de variance minimale
+  par l'estimateur de Bayes-Stein (Jorion 1986) : un titre qui a beaucoup monté par chance
+  ne domine plus l'optimisation.
+
 Méthodes comparées dans le backtest
-  - diversification maximale (Choueifaty et Coignard 2008)
+  - meilleur Sharpe : matrice nettoyée et rendements Bayes-Stein (méthode du site)
+  - meilleur Sharpe sur la matrice et les rendements bruts (ancienne version du site)
   - variance minimale
-  - parité de risque
   - répartition égale
   - un seul ETF MSCI World
-  - Sharpe maximal sur les rendements passés (ce que faisait le site avant)
 """
 
 import math
@@ -159,6 +163,25 @@ def name_factors(assets, lam, V, k, N):
 
 
 # ----------------------------------------------------------------------------
+# Rendements attendus
+# ----------------------------------------------------------------------------
+
+def bayes_stein(mu, S, T):
+    """Rendements moyens rapprochés de celui du portefeuille de variance minimale (Jorion 1986).
+    Plus les écarts entre titres sont petits face au bruit, plus on les rapproche.
+    mu et S en unités hebdomadaires, T = nombre de semaines. Renvoie (mu corrigé, part retirée)."""
+    N = len(mu)
+    Si = np.linalg.pinv(S)
+    one = np.ones(N)
+    w0 = Si @ one / (one @ Si @ one)
+    mu0 = float(w0 @ mu)
+    d = mu - mu0
+    q = T * float(d @ Si @ d)
+    k = (N + 2) / ((N + 2) + q) if q > 0 else 1.0
+    return mu0 + (1 - k) * d, k
+
+
+# ----------------------------------------------------------------------------
 # Optimisation sous contraintes : 0 <= w <= cap, somme = 1
 # ----------------------------------------------------------------------------
 
@@ -220,38 +243,6 @@ def _ascent(f, grad, w, lo, hi, iters=200):
             break
         w, fw, step = w_new, f_new, step * 1.5
     return w
-
-
-def max_div(S, s, lo, hi):
-    """Diversification maximale. Sans plafond, c'est exactement la variance minimale calculée sur
-    la matrice de corrélation, puis divisée par les volatilités (Choueifaty) ; les plafonds sont
-    ensuite respectés par une montée de gradient sur le ratio de diversification."""
-    n = len(s)
-    C = S / np.outer(s, s)
-    L = 2 * np.linalg.eigvalsh(C)[-1] + 1e-12
-    y = _fista(lambda x: 2 * C @ x, L, np.full(n, 1.0 / n), np.zeros(n), np.ones(n))
-    w = project(y / s / (y / s).sum(), lo, hi)
-
-    def grad(w):
-        v = w @ S @ w
-        return s / math.sqrt(v) - (w @ s) * (S @ w) / v ** 1.5
-    return _ascent(lambda w: div_ratio(w, S, s), grad, w, lo, hi)
-
-
-def risk_parity(S, lo, hi, iters=200):
-    """Chaque ligne apporte la même part du risque (méthode itérative de Spinu)."""
-    n = S.shape[0]
-    x = 1 / np.sqrt(np.diag(S))
-    x /= x.sum()
-    b = np.full(n, 1.0 / n)
-    for _ in range(iters):
-        old = x.copy()
-        for i in range(n):
-            c = S[i] @ x - S[i, i] * x[i]
-            x[i] = (-c + math.sqrt(c * c + 4 * S[i, i] * b[i])) / (2 * S[i, i])
-        if np.abs(x - old).max() < 1e-10:
-            break
-    return project(x / x.sum(), lo, hi)
 
 
 def max_sharpe_past(S, mu, lo, hi):
@@ -316,9 +307,9 @@ def backtest(assets, R, rf):
         return None
     T = R.shape[1]
     world = _world(assets, idx)
-    methods = [("maxdiv", "Diversification maximale"), ("minvar", "Variance minimale"),
-               ("rp", "Parité de risque"), ("eq", "Répartition égale"),
-               ("world", "Un seul ETF MSCI World"), ("past", "Meilleur Sharpe passé")]
+    methods = [("sharpe", "Meilleur Sharpe (méthode du site)"), ("past", "Meilleur Sharpe, ancienne version"),
+               ("minvar", "Le plus protégé (variance minimale)"), ("eq", "Répartition égale"),
+               ("world", "Un seul ETF MSCI World")]
     start = None
     for t in range(BT_WIN + 1, T):
         if sum(1 for i in idx if not np.isnan(R[i, t - BT_WIN:t]).any()) >= 8:
@@ -339,12 +330,14 @@ def backtest(assets, R, rf):
         S = Cc * np.outer(s, s)
         n = len(live)
         lo, hi = np.zeros(n), np.full(n, max(BT_CAP, 1.0 / n))
+        mu = np.nanmean(X, axis=1)
+        mu_bs, _ = bayes_stein(mu, S / 52, BT_WIN)
+        S_raw = np.cov(X) * 52
         W = {
-            "maxdiv": max_div(S, s, lo, hi),
+            "sharpe": max_sharpe_past(S, mu_bs * 52 - rf, lo, hi),
+            "past": max_sharpe_past(S_raw, mu * 52 - rf, lo, hi),
             "minvar": frontier(S, s, 0.0, lo, hi),
-            "rp": risk_parity(S, lo, hi),
             "eq": np.full(n, 1.0 / n),
-            "past": max_sharpe_past(S, np.nanmean(X, axis=1) * 52, lo, hi),
         }
         if world is not None and world in live:
             W["world"] = np.eye(n)[live.index(world)]
@@ -407,10 +400,23 @@ def compute(assets, n_weeks, rf):
         r = r[~np.isnan(r)]
         vol.append(round(float(r.std(ddof=1) * math.sqrt(52)), 4) if len(r) > 10 else None)
     factors = name_factors(sub, lam, V, k, len(keep))
+    # rendements attendus : 3 ans de rendements hebdomadaires, corrigés par Bayes-Stein
+    mu_raw = np.array([np.nanmean(R[i, T - BT_WIN:]) if (~np.isnan(R[i, T - BT_WIN:])).sum() > 26 else np.nan
+                       for i in keep])
+    ok = ~np.isnan(mu_raw) & np.array([v is not None for v in vol])
+    mu = np.full(len(keep), np.nan)
+    shrink = None
+    if ok.sum() > 3:
+        sv = np.array([v or 0 for v in vol])[ok]
+        S_ok = Cc[np.ix_(ok, ok)] * np.outer(sv, sv) / 52
+        mu_ok, shrink = bayes_stein(mu_raw[ok], S_ok, BT_WIN)
+        mu[ok] = mu_ok * 52
     tri = Cc[np.triu_indices(len(keep), 1)]
     bt = backtest(assets, R, rf)
     print("Risque : %d titres, %d facteurs au-dessus du bruit (borne %.2f, N/T = %.2f)"
           % (len(keep), k, edge, len(keep) / n_obs))
+    if shrink is not None:
+        print("Rendements attendus : %.0f %% de l'écart entre titres retiré (Bayes-Stein)" % (100 * shrink))
     for f in factors:
         print("   %-45s %4.1f %% du risque" % (f["label"], 100 * f["share"]))
     if bt:
@@ -421,6 +427,8 @@ def compute(assets, n_weeks, rf):
     return {
         "ids": [a["id"] for a in sub],
         "vol": vol,
+        "mu": [round(float(x), 4) if not np.isnan(x) else None for x in mu],
+        "shrink": round(float(shrink), 3) if shrink is not None else None,
         "corr": [round(float(x), 3) for x in tri],
         "nObs": round(n_obs), "edge": round(float(edge), 3), "k": k,
         "lam": [round(float(x), 4) for x in lam[:k]],

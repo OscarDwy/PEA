@@ -2,26 +2,22 @@
 
 Un site pour suivre mon PEA et décider quoi acheter : les ETF Amundi éligibles au PEA et les actions du SBF 120, avec leurs cours mis à jour chaque soir.
 
-Il se lit en trois étapes :
+Trois onglets :
 
-1. **Mon PEA** : versements, achats, ventes, plus ou moins-values, performance.
-2. **Ce que je détiens vraiment** : les pays, secteurs et entreprises derrière les ETF, et combien de paris indépendants le portefeuille contient vraiment.
-3. **Que faire** : les ordres à passer, en parts entières et frais compris, pour un montant donné.
-
-Une page Explorer permet de parcourir et comparer tous les titres.
+- **Découverte** : tous les titres, avec filtres, fiches et comparateur.
+- **Mon portefeuille** : versements, achats, ventes, performance, et les ordres à passer pour un montant donné, en parts entières et frais compris.
+- **Analyse** : ce que le portefeuille contient vraiment, d'où vient son risque, et le backtest de la méthode.
 
 Les positions restent dans le navigateur. Rien n'est envoyé à un serveur.
 
 ## La méthode
 
-Les rendements moyens passés changent beaucoup d'une période à l'autre, et un optimiseur qui s'en sert finit par acheter ce qui a le plus monté. Le site ne s'en sert donc pas pour choisir. Le backtest montre quand même ce qu'aurait donné cette approche.
+Le site cherche le portefeuille qui rapporte le plus pour le risque choisi : le meilleur ratio de Sharpe, sous contraintes (parts entières, frais, lignes à garder, plafond par ligne). Un curseur parcourt la frontière efficiente, du plus protégé au plus rentable.
 
-- **Corrélations** : 5 ans de rendements hebdomadaires. Avec près de 200 titres pour 260 semaines, la matrice brute est en grande partie du bruit. Elle est nettoyée par la théorie des matrices aléatoires : les valeurs propres qui tombent dans la bande de Marchenko-Pastur sont remplacées par leur moyenne (Laloux, Cizeau, Bouchaud et Potters, 1999).
-- **Volatilités** : sur la dernière année, estimées à part.
-- **Facteurs** : les vecteurs propres au-dessus du bruit (le marché, puis des écarts entre régions ou secteurs), nommés d'après les pays et secteurs des titres qui y pèsent le plus.
-- **Vraie diversification** : le carré du ratio de diversification, soit le nombre de placements indépendants équivalent.
-- **Optimisation** : diversification maximale (Choueifaty et Coignard, 2008), qui revient au meilleur Sharpe si tous les titres ont le même Sharpe. Le curseur parcourt la frontière entre la variance minimale et des portefeuilles plus risqués. Parité de risque et cible personnelle sont aussi proposées.
-- **Backtest** : chaque méthode est rejouée toutes les 4 semaines depuis 2019 avec les seules données connues à chaque date, et comparée à la répartition égale, à un ETF MSCI World seul et au Sharpe maximal calculé sur les rendements passés.
+- **Risque** : 5 ans de rendements hebdomadaires. Avec près de 200 titres pour 260 semaines, la matrice de corrélation brute est en grande partie du bruit. Elle est nettoyée par la théorie des matrices aléatoires : les valeurs propres qui tombent dans la bande de Marchenko-Pastur sont remplacées par leur moyenne (Laloux, Cizeau, Bouchaud et Potters, 1999). Les volatilités sont mesurées sur la dernière année.
+- **Rendements attendus** : moyenne des 3 dernières années, rapprochée de celle du portefeuille de variance minimale par l'estimateur de Bayes-Stein (Jorion, 1986), pour qu'un titre qui a monté par chance ne domine pas l'optimisation.
+- **Analyse** : pays, secteurs et entreprises derrière les ETF, facteurs de risque (vecteurs propres au-dessus du bruit) et vraie diversification (carré du ratio de diversification).
+- **Backtest** : la méthode est rejouée toutes les 4 semaines depuis 2019 avec les seules données connues à chaque date, et comparée à l'ancienne version (matrice et rendements bruts), à la variance minimale, à la répartition égale et à un ETF MSCI World seul.
 
 ## Lancer le site en local
 

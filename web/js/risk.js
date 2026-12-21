@@ -11,14 +11,16 @@ const RK = (() => {
   const n = RISK.ids.length, pos = new Map(RISK.ids.map((id, k) => [id, k]));
   const corr = (i, j) => i === j ? 1 : i < j ? RISK.corr[i * n - i * (i + 1) / 2 + j - i - 1] : RISK.corr[j * n - j * (j + 1) / 2 + i - j - 1];
   const vol = a => { const k = pos.get(a.id); return k == null ? null : RISK.vol[k]; };
+  const mu = a => { const k = pos.get(a.id); return k == null || !RISK.mu ? null : RISK.mu[k]; };
   const has = a => pos.has(a.id) && vol(a) != null;
+  const rf = () => rfOf(156);
 
   /* matrice de covariance annuelle d'une liste d'actifs */
   function cov(list) {
-    const m = list.length, S = new Float64Array(m * m), s = new Float64Array(m), k = list.map(a => pos.get(a.id));
-    list.forEach((a, i) => { s[i] = vol(a); });
+    const m = list.length, S = new Float64Array(m * m), s = new Float64Array(m), r = new Float64Array(m), k = list.map(a => pos.get(a.id));
+    list.forEach((a, i) => { s[i] = vol(a); r[i] = mu(a) != null ? mu(a) : rf(); });
     for (let i = 0; i < m; i++) for (let j = i; j < m; j++) { const v = corr(k[i], k[j]) * s[i] * s[j]; S[i * m + j] = v; S[j * m + i] = v; }
-    return {list, S, s, m};
+    return {list, S, s, mu: r, m};
   }
   const mv = (M, x) => { const m = x.length, y = new Float64Array(m); for (let i = 0; i < m; i++) { let t = 0; const o = i * m; for (let j = 0; j < m; j++) t += M.S[o + j] * x[j]; y[i] = t; } return y; };
   const dot = (x, y) => { let t = 0; for (let i = 0; i < x.length; i++) t += x[i] * y[i]; return t; };
@@ -47,12 +49,12 @@ const RK = (() => {
     for (let it = 0; it < 40; it++) { const y = mv(M, x); l = Math.sqrt(dot(y, y)); for (let i = 0; i < M.m; i++) x[i] = y[i] / (l || 1); }
     return l;
   }
-  /* variance minimale (g = 0), puis de plus en plus de risque : min wSw − g·w.s */
+  /* frontière efficiente : min wSw − g·w.mu, de la variance minimale (g = 0) au plus rentable */
   function frontierPoint(M, g, lo, hi, w0, L) {
     let w = w0 ? Float64Array.from(w0) : project(new Float64Array(M.m).fill(1 / M.m), lo, hi), y = Float64Array.from(w), t = 1;
     for (let it = 0; it < 400; it++) {
       const gr = mv(M, y), z = new Float64Array(M.m);
-      for (let i = 0; i < M.m; i++) z[i] = y[i] - (2 * gr[i] - g * M.s[i]) / L;
+      for (let i = 0; i < M.m; i++) z[i] = y[i] - (2 * gr[i] - g * M.mu[i]) / L;
       const wn = project(z, lo, hi), tn = (1 + Math.sqrt(1 + 4 * t * t)) / 2;
       let d = 0;
       for (let i = 0; i < M.m; i++) { y[i] = wn[i] + (t - 1) / tn * (wn[i] - w[i]); d = Math.max(d, Math.abs(wn[i] - w[i])); }
@@ -61,42 +63,25 @@ const RK = (() => {
     }
     return w;
   }
-  /* toute la courbe des meilleurs portefeuilles, de la variance minimale au plus risqué ;
-     le point de diversification maximale est celui où les paris indépendants sont les plus nombreux */
+  const stats = (M, w) => { const v = Math.sqrt(variance(M, w)), r = dot(w, M.mu); return {vol: v, ret: r, sh: v > 0 ? (r - rf()) / v : null}; };
+  /* toute la frontière, du plus protégé au plus rentable ; best = meilleur Sharpe */
   function frontier(M, lo, hi) {
     const L = 2 * topEig(M) + 1e-12;
-    let gMax = 0;
-    for (let i = 0; i < M.m; i++) gMax = Math.max(gMax, 4 * M.S[i * M.m + i] / M.s[i]);
+    let spread = 0;
+    for (let i = 0; i < M.m; i++) for (let j = 0; j < M.m; j++) spread = Math.max(spread, M.mu[i] - M.mu[j]);
+    const g0 = 2 * L / Math.max(spread, 1e-4);
     const pts = []; let w = null;
-    for (let k = 0; k <= 28; k++) {
-      const g = k === 0 ? 0 : gMax * Math.pow(10, -3.2 + 3.2 * k / 28);
+    for (let k = 0; k <= 30; k++) {
+      const g = k === 0 ? 0 : g0 * Math.pow(10, -3 + 3.5 * k / 30);
       w = frontierPoint(M, g, lo, hi, w, L);
-      const v = Math.sqrt(variance(M, w));
-      if (pts.length && v < pts[pts.length - 1].vol + 2e-4) continue;   // même portefeuille qu'au point d'avant
-      pts.push({g, w, vol: v, bets: bets(M, w)});
+      const st = stats(M, w);
+      if (pts.length && st.vol < pts[pts.length - 1].vol + 2e-4) continue;   // même portefeuille qu'au point d'avant
+      pts.push(Object.assign({g, w, bets: bets(M, w)}, st));
     }
     let best = 0;
-    pts.forEach((p, i) => { if (p.bets > pts[best].bets) best = i; });
+    pts.forEach((p, i) => { if (p.sh > pts[best].sh) best = i; });
     return {pts, best};
   }
-  function riskParity(M, lo, hi) {
-    const x = new Float64Array(M.m);
-    for (let i = 0; i < M.m; i++) x[i] = 1 / M.s[i];
-    const b = 1 / M.m;
-    for (let it = 0; it < 150; it++) {
-      let d = 0;
-      for (let i = 0; i < M.m; i++) {
-        const Sii = M.S[i * M.m + i]; let c = 0;
-        for (let j = 0; j < M.m; j++) if (j !== i) c += M.S[i * M.m + j] * x[j];
-        const nx = (-c + Math.sqrt(c * c + 4 * Sii * b)) / (2 * Sii);
-        d = Math.max(d, Math.abs(nx - x[i])); x[i] = nx;
-      }
-      if (d < 1e-10) break;
-    }
-    const t = x.reduce((s, v) => s + v, 0);
-    return project(x.map(v => v / t), lo, hi);
-  }
-
   /* ---------- facteurs : d'où vient le risque ---------- */
   function factors(items) {
     const ys = [];                                              // poids × volatilité, dans l'ordre de RISK.ids
@@ -118,26 +103,22 @@ const RK = (() => {
     return {named, rest};
   }
 
-  return {has, vol, cov, variance, bets, project, frontier, frontierPoint, riskParity, factors, topEig, mv, dot};
+  return {has, vol, mu, rf, cov, variance, stats, bets, project, frontier, frontierPoint, factors, topEig, mv, dot};
 })();
 
 /* ==========================================================================
    Que faire : du portefeuille actuel aux ordres à passer
    ========================================================================== */
 const METHODS = {
-  div: {name: "Diversification maximale", tag: "par défaut",
-    help: "Le plus de paris indépendants possible, sans prévoir les rendements. Le curseur va du plus calme au plus risqué."},
-  rp: {name: "Parité de risque", tag: "",
-    help: "Chaque ligne apporte la même part du risque total. Plus de lignes, chacune plus petite."},
-  cible: {name: "Ma cible", tag: "",
-    help: "Tu fixes la répartition voulue. Chaque versement va vers ce qui manque le plus."}
+  sharpe: {name: "Meilleur Sharpe", help: "Le meilleur rendement pour le risque que tu choisis avec le curseur."},
+  cible: {name: "Ma cible", help: "Tu fixes la répartition voulue. Chaque versement va vers ce qui manque le plus."}
 };
 
 /* univers proposé : une part par indice (celle détenue, sinon capitalisante, puis la moins chère), sans levier */
 function universe(opts, heldIds, CR) {
   const byFam = new Map();
   A.forEach(a => {
-    if (!RK.has(a) || !PX(a)) return;
+    if (!RK.has(a) || !PX(a) || RK.mu(a) == null) return;
     if (heldIds.has(a.id)) { byFam.set(a.fam, a); return; }
     if (a.pea === false || a.cat === "Levier / short" || CR.why(a)) return;
     if (CR.caps.some(r => (shareOf(a, r.f, r.n) || 0) > r.cap + 1e-9)) return;     // plafond pays ou secteur
@@ -174,8 +155,7 @@ function planFor(opts) {
   const solve = l => {
     const M = RK.cov(l), {lo, hi} = bounds(l);
     let w, fr = null;
-    if (opts.method === "rp") w = RK.riskParity(M, lo, hi);
-    else if (opts.method === "cible") w = targetWeights(l, lo, hi, V, held);
+    if (opts.method === "cible") w = targetWeights(l, lo, hi, V, held);
     else {
       fr = RK.frontier(M, lo, hi);
       const k = opts.slider == null ? fr.best : Math.round(opts.slider * (fr.pts.length - 1));
@@ -251,14 +231,15 @@ function snapshot(values) {
   if (!tot) return null;
   const items = rows.map(([a, v]) => [a, v / tot]);
   const inR = items.filter(([a]) => RK.has(a));
-  let vol = null, b = null;
+  let vol = null, b = null, ret = null, sh = null;
   if (inR.length) {
     const M = RK.cov(inR.map(x => x[0])), t = inR.reduce((s, x) => s + x[1], 0), w = Float64Array.from(inR.map(x => x[1] / t));
-    vol = Math.sqrt(RK.variance(M, w)); b = RK.bets(M, w);
+    const st = RK.stats(M, w);
+    vol = st.vol; ret = st.ret; sh = st.sh; b = RK.bets(M, w);
   }
   const us = expo(items, "countries").find(x => x[0] === "États-Unis");
   const top = items.slice().sort((x, y) => y[1] - x[1])[0];
-  return {items, vol, bets: b, us: us ? us[1] : 0, top, bad: vol != null ? -1.65 * vol : null, fac: RK.factors(items)};
+  return {items, vol, ret, sh, bets: b, us: us ? us[1] : 0, top, bad: vol != null ? -1.65 * vol : null, fac: RK.factors(items)};
 }
 
 /* ma cible, ramenée à 100 % et regroupée par indice suivi */

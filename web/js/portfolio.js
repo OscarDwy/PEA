@@ -76,12 +76,8 @@ function renderPf() {
     return b.length === 1 ? `acheté le ${dmy(b[0].d)}` : `${b.length} achats depuis le ${dmy(b[0].d)}`; };
   const ter = P.rows.reduce((s, r) => s + r.w * (r.a.ter || 0), 0);
   const rp = realPerf(P), last = rp && rp.pts[rp.pts.length - 1];
-  const snap = has ? snapshot(new Map(P.rows.map(r => [r.a.id, r.value]))) : null;
-
   el.innerHTML = `<div class="wrap">
     ${S.demo ? `<div class="demo">Portefeuille d'exemple, pour voir comment marche le site. <button class="btn small" id="demoOff">L'effacer et saisir le mien</button></div>` : ""}
-    <nav class="steps" aria-label="Étapes"><a href="#s1">1. Mon PEA</a><a href="#s2">2. Ce que je détiens vraiment</a><a href="#s3">3. Que faire</a></nav>
-
     <section class="sec" id="s1">
       <h1>Mon PEA</h1>
       <div class="sum num">
@@ -113,13 +109,8 @@ function renderPf() {
         <p class="hint">Un point par semaine. ${P.hasDep ? "" : "Aucun versement saisi : les achats comptent comme des versements."}</p>` : ""}
     </section>
 
-    ${has ? `<section class="sec" id="s2">
-      <h2>Ce que je détiens vraiment</h2>
-      ${heldHTML(P, snap)}
-    </section>` : ""}
-
     <section class="sec" id="s3">
-      <h2>Que faire</h2>
+      <h2>Investir</h2>
       <div id="plan"></div>
     </section>
   </div>`;
@@ -138,6 +129,31 @@ function renderPf() {
   renderPlan($("plan"));
 }
 RENDER.pf = renderPf;
+
+/* onglet Analyse : ce que je détiens vraiment, puis la méthode et son backtest */
+function renderAn() {
+  const el = $("an"), P = portfolio(), has = P.rows.length > 0;
+  const snap = has && RK ? snapshot(new Map(P.rows.map(r => [r.a.id, r.value]))) : null;
+  el.innerHTML = `<div class="wrap">
+    <section class="sec">
+      <h1>Analyse</h1>
+      ${has ? `<h2>Ce que je détiens vraiment</h2>${heldHTML(P, snap)}`
+        : `<p class="muted">Ajoute tes lignes dans Mon portefeuille pour voir ce que tu détiens vraiment derrière tes ETF.</p>`}
+    </section>
+    <section class="sec">
+      <h2>La méthode</h2>
+      <div class="method">
+        <p>Le site cherche le portefeuille qui rapporte le plus pour le risque que tu choisis : le meilleur ratio de Sharpe, sous tes contraintes (parts entières, frais, cadenas, plafond par ligne).</p>
+        <p><b>Le risque</b> vient de 5 ans de cours hebdomadaires. Avec près de 200 titres, la matrice de corrélation brute est en grande partie du bruit : elle est nettoyée par la théorie des matrices aléatoires (loi de Marchenko-Pastur). Les volatilités sont mesurées sur la dernière année.</p>
+        <p><b>Le rendement attendu</b> est la moyenne des 3 dernières années, rapprochée de la moyenne commune (estimateur de Bayes-Stein, Jorion 1986)${RISK && RISK.shrink != null ? ` : aujourd'hui, ${pctAbs(RISK.shrink, 0)} de l'écart entre titres est jugé dû au hasard et retiré` : ""}.</p>
+      </div>
+      ${backtestHTML()}
+    </section>
+  </div>`;
+  el.querySelectorAll("[data-open]").forEach(x => { x.onclick = () => openDrawer(x.dataset.open); });
+  drawBacktest();
+}
+RENDER.an = renderAn;
 
 function journalHTML() {
   return `<div class="tscroll"><table class="tb jr"><thead><tr><th>Date</th><th>Opération</th><th class="r">Parts</th><th class="r">Prix</th><th class="r">Frais</th><th class="r">Montant</th><th></th></tr></thead><tbody>

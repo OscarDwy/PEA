@@ -12,8 +12,9 @@
 <header class="top">
   <div class="brand">Mon PEA</div>
   <nav class="modes" id="modes" aria-label="Pages">
+    <button class="mode" data-m="explore">Découverte</button>
     <button class="mode on" data-m="pf">Mon portefeuille</button>
-    <button class="mode" data-m="explore">Explorer</button>
+    <button class="mode" data-m="an">Analyse</button>
   </nav>
   <input class="search" id="q" type="search" placeholder="Rechercher…" aria-label="Rechercher">
   <div class="chips" id="periods"></div>
@@ -82,6 +83,7 @@
 </div>
 
 <main class="page" id="pf" hidden></main>
+<main class="page" id="an" hidden></main>
 
 <div class="tray" id="tray">
   <div id="pills" class="pills"></div>

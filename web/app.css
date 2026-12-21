@@ -320,9 +320,11 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:4px 0}
 .duo > *{flex:1 1 300px;min-width:0}
 .duo h3{margin-top:0}
 .good{color:var(--acc);font-weight:600}
-.bt{margin-top:40px;padding-top:30px;border-top:1px solid var(--line)}
-.bt > h3{font-size:16px;margin:0 0 4px}
-.bt > .hint:first-of-type{margin:0 0 18px}
+.method{max-width:760px}
+.method p{font-size:14px;line-height:1.6;margin:0 0 10px;color:var(--muted)}
+.method b{color:var(--ink);font-weight:600}
+.fieldset .seg{background:var(--bg)}
+.fieldset .seg button{padding:8px 10px;font-size:13px}
 .tgt .trow{display:grid;grid-template-columns:minmax(0,1fr) 74px 36px 26px;gap:8px;align-items:center;padding:4px 0;font-size:13px}
 .trow .inl{display:flex;gap:4px;align-items:center;color:var(--muted)}
 .trow .inl input{width:52px;text-align:right}

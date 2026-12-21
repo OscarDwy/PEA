@@ -7,7 +7,7 @@ let _plan = null;                                              // dernier calcul
 
 function planOpts() {
   const s = S.set;
-  return {budget: +s.add || 0, method: METHODS[s.method] ? s.method : "div", slider: s.slider, sells: !!s.sells,
+  return {budget: +s.add || 0, method: METHODS[s.method] ? s.method : "sharpe", slider: s.slider, sells: !!s.sells,
     cap: s.cap || 0.4, maxNew: s.method === "cible" ? 99 : (s.maxNew || 3), stocks: !!s.stocks};
 }
 
@@ -29,18 +29,17 @@ function renderPlan(box) {
 
       <div class="fieldset">
         <div class="lbl">Méthode</div>
-        <div class="methods" role="radiogroup" aria-label="Méthode">${Object.entries(METHODS).map(([k, m]) => `
-          <button role="radio" aria-checked="${o.method === k}" data-m="${k}" class="${o.method === k ? "on" : ""}">
-            <span class="mh"><span>${m.name}</span><small>${m.tag}</small></span>
-            ${o.method === k ? `<span class="mx">${m.help}</span>` : ""}</button>`).join("")}</div>
+        <div class="seg" role="radiogroup" aria-label="Méthode">${Object.entries(METHODS).map(([k, m]) =>
+          `<button role="radio" aria-checked="${o.method === k}" data-m="${k}" class="${o.method === k ? "on" : ""}">${m.name}</button>`).join("")}</div>
+        <p class="hint">${METHODS[o.method].help}</p>
       </div>
 
-      ${o.method === "div" && sweet && sweet.pts.length > 2 ? `<div class="fieldset">
-        <label for="slider" class="lbl">Ton profil</label>
+      ${o.method === "sharpe" && sweet && sweet.pts.length > 2 ? `<div class="fieldset">
+        <label for="slider" class="lbl">Protégé ou rentable ?</label>
         <div class="sltxt" id="sliderTxt">${sliderText(sweet, sel)}</div>
         <input id="slider" type="range" min="0" max="${sweet.pts.length - 1}" step="1" value="${sel}">
-        <div class="ends"><span>Plus calme</span><span>Plus risqué</span></div>
-        ${o.slider != null && sel !== sweet.best ? `<button class="link" id="sliderReset">Revenir à la diversification maximale</button>` : ""}
+        <div class="ends"><span>Plus protégé</span><span>Plus rentable</span></div>
+        ${o.slider != null && sel !== sweet.best ? `<button class="link" id="sliderReset">Revenir au meilleur Sharpe</button>` : ""}
       </div>` : ""}
 
       ${o.method === "cible" ? targetHTML(P) : ""}
@@ -69,15 +68,14 @@ function renderPlan(box) {
     </div>
 
     <div class="planres">${resultHTML(R, o)}</div>
-  </div>
-  ${backtestHTML()}`;
+  </div>`;
 
   bindPlan(box, R, sweet);
 }
 
 function sliderText(fr, k) {
   const p = fr.pts[k];
-  return `${k === fr.best ? "Diversification maximale, " : ""}volatilité ${pctAbs(p.vol, 1)} par an`;
+  return `${k === fr.best ? "Meilleur Sharpe : " : ""}rendement estimé ${pct(p.ret, 1)} par an, volatilité ${pctAbs(p.vol, 0)}`;
 }
 const lockSVG = on => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${on ? "M8 11V7a4 4 0 0 1 8 0v4" : "M8 11V7a4 4 0 0 1 7.5-2"}"/></svg>`;
 
@@ -104,15 +102,16 @@ function resultHTML(R, o) {
   <div class="duo">
     <div><h3>Avant et après</h3>
       <table class="tb ba"><thead><tr><th></th><th class="r">Aujourd'hui</th><th class="r">Après</th></tr></thead><tbody>
-        ${row("Vraie diversification", v => v == null ? "–" : num(v, 1), B && B.bets, Af && Af.bets, (y, x) => y > x + 0.05)}
+        ${row(`Rendement estimé par an ${q("ret", true)}`, v => pct(v, 1), B && B.ret, Af && Af.ret, (y, x) => y > x + 0.002)}
         ${row("Volatilité par an", v => pctAbs(v, 1), B && B.vol, Af && Af.vol, (y, x) => y < x - 0.002)}
+        ${row(`Sharpe estimé ${q("sharpe", true)}`, v => num(v, 2), B && B.sh, Af && Af.sh, (y, x) => y > x + 0.01)}
         ${row("Part des États-Unis", v => pctAbs(v, 0), B && B.us, Af && Af.us, () => false)}
         ${row("Plus grosse ligne", v => pctAbs(v, 0), B && B.top && B.top[1], Af && Af.top && Af.top[1], (y, x) => y < x - 0.01)}
         ${row(`Une mauvaise année ${q("bad", true)}`, v => v == null ? "–" : pct(v, 0), B && B.bad, Af && Af.bad, (y, x) => y > x + 0.005)}
       </tbody></table></div>
-    <div><h3>Carte du risque</h3>
-      <div class="chart" style="height:230px"><canvas id="mapChart" role="img" aria-label="Portefeuilles possibles selon leur volatilité et leur vraie diversification"></canvas></div>
-      <p class="hint">La courbe : les meilleurs portefeuilles possibles avec tes réglages, du plus calme au plus risqué.</p></div>
+    <div><h3>Risque et rendement</h3>
+      <div class="chart" style="height:230px"><canvas id="mapChart" role="img" aria-label="Meilleurs portefeuilles possibles selon leur risque et leur rendement estimé"></canvas></div>
+      <p class="hint">La courbe : les meilleurs portefeuilles possibles avec tes réglages, du plus protégé au plus rentable.</p></div>
   </div>`;
 }
 
@@ -120,19 +119,15 @@ function backtestHTML() {
   const bt = RISK && RISK.bt;
   if (!bt) return "";
   const first = DATA.weeks[Math.max(0, bt.start - 1)], y0 = new Date(first * 864e5).getUTCFullYear();
-  const order = ["maxdiv", "rp", "minvar", "eq", "world", "past"];
-  const ms = bt.methods.slice().sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
-  return `<div class="bt">
-    <h3>Est-ce que ces méthodes auraient marché ?</h3>
+  return `<h3>Est-ce que la méthode aurait marché ?</h3>
     <p class="hint">Rejoué de ${y0} à aujourd'hui sur les ETF du site : toutes les 4 semaines, chaque méthode refait son portefeuille avec les seules données connues à cette date (3 ans de cours), ${nf(bt.cap * 100, 0)} % au plus par ligne.</p>
     <div class="duo">
       <div class="tscroll"><table class="tb"><thead><tr><th>Méthode</th><th class="r">Par an</th><th class="r">Volatilité</th><th class="r">Pire baisse</th><th class="r">Sharpe ${q("sharpe", true)}</th></tr></thead><tbody>
-        ${ms.map(m => `<tr class="${m.id === "maxdiv" ? "hl" : ""}"><th scope="row">${esc(m.label)}</th><td class="r num">${pct(m.stats.ann, 1)}</td><td class="r num">${pctAbs(m.stats.vol, 1)}</td>
+        ${bt.methods.map(m => `<tr class="${m.id === "sharpe" ? "hl" : ""}"><th scope="row">${esc(m.label)}</th><td class="r num">${pct(m.stats.ann, 1)}</td><td class="r num">${pctAbs(m.stats.vol, 1)}</td>
           <td class="r num">${pct(m.stats.mdd, 0)}</td><td class="r num">${num(m.stats.sh, 2)}</td></tr>`).join("")}</tbody></table></div>
-      <div class="chart" style="height:230px"><canvas id="btChart" role="img" aria-label="Valeur de 100 € placés selon chaque méthode"></canvas></div>
+      <div class="chart" style="height:240px"><canvas id="btChart" role="img" aria-label="Valeur de 100 € placés selon chaque méthode"></canvas></div>
     </div>
-    <p class="hint">Les ETF qui ont fermé entre-temps n'y sont pas, ce qui flatte un peu tous les résultats. Les performances passées ne disent pas ce qui arrivera.</p>
-  </div>`;
+    <p class="hint">Les ETF qui ont fermé entre-temps n'y sont pas, ce qui flatte un peu tous les résultats. Sur quelques années, un écart de Sharpe de moins de 0,3 entre deux méthodes peut être dû au hasard.</p>`;
 }
 
 function bindPlan(box, R, fr) {
@@ -162,31 +157,30 @@ function bindPlan(box, R, fr) {
   const done = box.querySelector("#done");
   if (done) done.onclick = () => openOrdersDialog({orders: R.orders, deposit: 0});
   drawMap(R);
-  drawBacktest();
 }
 
 function drawMap(R) {
   const cv = $("mapChart"); if (!cv || !R.full) { killChart("map"); return; }
-  const sets = [];
-  const fr = R.full.fr;
-  if (fr) sets.push({label: "Meilleurs portefeuilles", data: fr.pts.map(p => ({x: p.vol * 100, y: p.bets})), showLine: true, borderColor: "#3b4759", backgroundColor: "#3b4759", pointRadius: 0, borderWidth: 2, borderDash: [5, 4]});
-  if (fr) sets.push({label: "Diversification maximale", data: [{x: fr.pts[fr.best].vol * 100, y: fr.pts[fr.best].bets}], pointRadius: 5, pointStyle: "circle", borderColor: "#8b97a6", backgroundColor: "transparent", borderWidth: 1.5});
-  if (R.before && R.before.vol != null) sets.push({label: "Aujourd'hui", data: [{x: R.before.vol * 100, y: R.before.bets}], pointRadius: 6, backgroundColor: SER[1], borderColor: SER[1]});
-  if (R.after && R.after.vol != null) sets.push({label: "Après les ordres", data: [{x: R.after.vol * 100, y: R.after.bets}], pointRadius: 6, backgroundColor: SER[0], borderColor: SER[0]});
+  const sets = [], fr = R.full.fr;
+  const pt = (x, y) => ({x: x * 100, y: y * 100});
+  if (fr) sets.push({label: "Meilleurs portefeuilles", data: fr.pts.map(p => pt(p.vol, p.ret)), showLine: true, borderColor: "#3b4759", backgroundColor: "#3b4759", pointRadius: 0, borderWidth: 2, borderDash: [5, 4]});
+  if (fr) sets.push({label: "Meilleur Sharpe", data: [pt(fr.pts[fr.best].vol, fr.pts[fr.best].ret)], pointRadius: 5, borderColor: "#8b97a6", backgroundColor: "transparent", borderWidth: 1.5});
+  if (R.before && R.before.vol != null) sets.push({label: "Aujourd'hui", data: [pt(R.before.vol, R.before.ret)], pointRadius: 6, backgroundColor: SER[1], borderColor: SER[1]});
+  if (R.after && R.after.vol != null) sets.push({label: "Après les ordres", data: [pt(R.after.vol, R.after.ret)], pointRadius: 6, backgroundColor: SER[0], borderColor: SER[0]});
   killChart("map");
   charts.map = new Chart(cv, {type: "scatter", data: {datasets: sets},
     options: {responsive: true, maintainAspectRatio: false, animation: false,
-      plugins: {legend: {position: "bottom"}, tooltip: {callbacks: {label: c => `${c.dataset.label} : volatilité ${num(c.parsed.x, 1)} %, ${num(c.parsed.y, 1)} paris`}}},
+      plugins: {legend: {position: "bottom"}, tooltip: {callbacks: {label: c => `${c.dataset.label} : volatilité ${num(c.parsed.x, 1)} %, rendement estimé ${num(c.parsed.y, 1)} %`}}},
       scales: {x: {title: {display: true, text: "Volatilité par an"}, ticks: {maxTicksLimit: 6, callback: v => nf(v, 1) + " %"}},
-        y: {title: {display: true, text: "Vraie diversification"}, ticks: {maxTicksLimit: 5, callback: v => nf(v, 1)}}}}});
+        y: {title: {display: true, text: "Rendement estimé par an"}, ticks: {maxTicksLimit: 6, callback: v => nf(v, 1) + " %"}}}}});
 }
 
 function drawBacktest() {
   const cv = $("btChart"), bt = RISK && RISK.bt; if (!cv || !bt) return;
-  const col = {maxdiv: SER[0], eq: SER[2], world: SER[1], past: GREY};
-  const lab = {past: "Meilleur Sharpe passé"};
+  const col = {sharpe: SER[0], past: GREY, world: SER[1], eq: SER[2], minvar: SER[3]};
+  const lab = {sharpe: "Méthode du site", past: "Ancienne version", minvar: "Le plus protégé"};
   lineChart("bt", cv, bt.methods.filter(m => col[m.id]).map(m => ({
-    label: lab[m.id] || m.label, color: col[m.id], dash: m.id === "past",
+    label: lab[m.id] || m.label, color: col[m.id], dash: m.id === "past" || m.id === "minvar",
     data: m.v.map((v, k) => ({x: weekMs(Math.min(T - 1, m.from - 1 + k)), y: v}))})), {fmt: v => num(v, 0) + " €"});
 }
 
@@ -297,4 +291,6 @@ function addToTarget(id) {
   if (!S.target.some(x => x.id === id)) S.target.push({id, w: S.target.length ? 10 : 100});
   S.set.method = "cible"; save(); toast("Ajouté à ma cible");
 }
+
+
 setMode("pf");
