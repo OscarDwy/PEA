@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 Construit le site (dossier site/) : ETF Amundi éligibles PEA + actions du SBF 120.
+Les corrélations nettoyées, les facteurs et le backtest sont calculés par risk.py.
 
 Sources
   - ETF : API publique du site amundietf.fr (celle de la fiche produit)
