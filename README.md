@@ -14,7 +14,7 @@ Les positions restent dans le navigateur. Rien n'est envoyé à un serveur.
 
 ## La méthode
 
-Les rendements moyens passés sont un très mauvais prédicteur, et un optimiseur qui s'en sert finit par acheter ce qui a le plus monté. Le site n'en utilise donc pas.
+Les rendements moyens passés changent beaucoup d'une période à l'autre, et un optimiseur qui s'en sert finit par acheter ce qui a le plus monté. Le site ne s'en sert donc pas pour choisir. Le backtest montre quand même ce qu'aurait donné cette approche.
 
 - **Corrélations** : 5 ans de rendements hebdomadaires. Avec près de 200 titres pour 260 semaines, la matrice brute est en grande partie du bruit. Elle est nettoyée par la théorie des matrices aléatoires : les valeurs propres qui tombent dans la bande de Marchenko-Pastur sont remplacées par leur moyenne (Laloux, Cizeau, Bouchaud et Potters, 1999).
 - **Volatilités** : sur la dernière année, estimées à part.

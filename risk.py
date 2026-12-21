@@ -105,15 +105,10 @@ def clean_corr(C, n_obs):
     lam, V = np.linalg.eigh(C)
     lam, V = lam[::-1], V[:, ::-1]
     q = N / float(n_obs)
-    k = 0
-    for _ in range(30):
-        # variance laissée au bruit : moyenne des valeurs propres qui ne sont pas des facteurs
-        sigma2 = max(1e-6, (N - lam[:k].sum()) / (N - k))
-        edge = sigma2 * (1 + math.sqrt(q)) ** 2
-        k_new = int((lam > edge).sum())
-        if k_new == k:
-            break
-        k = k_new
+    # le marché (première valeur propre) emporte une part de la variance : le bruit n'a que le reste
+    sigma2 = max(1e-6, 1 - lam[0] / N)
+    edge = sigma2 * (1 + math.sqrt(q)) ** 2
+    k = min(int((lam > edge).sum()), max(1, N // 10))
     k = max(k, 1)
     clean = lam.copy()
     clean[k:] = lam[k:].mean()                  # même trace qu'avant
@@ -289,9 +284,14 @@ def _universe_bt(assets):
 
 
 def _world(assets, idx):
-    cands = [i for i in idx if "msci world" in (assets[i].get("bench") or "").lower()
-             and "hedg" not in assets[i]["name"].lower()
-             and not any(x in (assets[i].get("bench") or "").lower() for x in ("esg", "screened", "climate", "sri"))]
+    bad = ("hedg", "esg", "screened", "climate", "sri", "equal", "min vol", "momentum", "value", "quality",
+           "small", "leverag", "paris", "ctb", "pab")
+    cands = []
+    for i in idx:
+        txt = (assets[i]["name"] + " " + (assets[i].get("bench") or "")).lower()
+        if ("msci world" in txt or " monde" in txt) and not any(b in txt for b in bad):
+            cands.append(i)
+    print("ETF MSCI World pour le backtest : %s" % (", ".join(assets[i]["name"] for i in cands) or "aucun"))
     return min(cands, key=lambda i: assets[i]["w0"]) if cands else None
 
 
