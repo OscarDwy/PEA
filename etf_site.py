@@ -8,7 +8,7 @@ Sources
   - Taux sans risque : €STR publié par la BCE
 
 Usage
-    pip3 install requests yfinance
+    pip3 install -r requirements.txt
     python3 etf_site.py              # télécharge tout et construit site/
     python3 etf_site.py --prices     # met à jour seulement les cours (rapide)
     python3 etf_site.py --offline    # reconstruit le site sans réseau, à partir du dossier data/
@@ -32,6 +32,8 @@ import sys
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
+
+from risk import compute as compute_risk
 
 API = "https://www.amundietf.fr/mapi/ProductAPI/getProductsData"
 ECB = "https://data-api.ecb.europa.eu/service/data/EST/B.EU000A2X2A25.WT"
@@ -704,10 +706,12 @@ def build_weekly(assets):
 # Écriture du site
 # ----------------------------------------------------------------------------
 
-def write_site(assets, weeks, rf):
+def write_site(assets, weeks, rf, risk=None):
     if not (WEB_DIR / "index.html").exists():
         sys.exit("Dossier web/ introuvable à côté du script.")
-    shutil.copytree(str(WEB_DIR), str(SITE_DIR), dirs_exist_ok=True)
+    if SITE_DIR.exists():
+        shutil.rmtree(str(SITE_DIR))
+    shutil.copytree(str(WEB_DIR), str(SITE_DIR))
     hdir = SITE_DIR / "data" / "h"
     if hdir.exists():
         shutil.rmtree(str(hdir))
@@ -730,6 +734,8 @@ def write_site(assets, weeks, rf):
     }
     (SITE_DIR / "data" / "core.js").write_text(
         "window.DATA=" + json.dumps(core, ensure_ascii=False, separators=(",", ":")) + ";", encoding="utf-8")
+    (SITE_DIR / "data" / "risk.js").write_text(
+        "window.RISK=" + json.dumps(risk, ensure_ascii=False, separators=(",", ":")) + ";", encoding="utf-8")
     stamp = datetime.now().strftime("%Y%m%d%H%M")
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8").replace("__V__", stamp)
     (SITE_DIR / "index.html").write_text(html, encoding="utf-8")
@@ -787,7 +793,9 @@ def main():
     if not assets:
         sys.exit("Aucun actif exploitable.")
     weeks = build_weekly(assets)
-    out = write_site(assets, weeks, rf or RF_DEFAULT)
+    rf = rf or RF_DEFAULT
+    risk = compute_risk(assets, len(weeks), rf["avg"].get("260", rf["cur"]))
+    out = write_site(assets, weeks, rf, risk)
     n_px = sum(1 for a in etfs if a.get("mkt"))
     n_proxy = sum(1 for a in assets if a.get("proxy"))
     print("%d ETF (%d avec cours de bourse, %d avec historique prolongé), %d actions"
