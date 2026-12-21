@@ -10,17 +10,17 @@
 <body>
 
 <header class="top">
-  <div class="brand">Mon PEA<small id="meta"></small></div>
-  <nav class="modes" id="modes" aria-label="Sections">
-    <button class="mode on" data-m="explore">Explorer</button>
-    <button class="mode" data-m="pf">Mon portefeuille</button>
-    <button class="mode" data-m="inv">Investir</button>
+  <div class="brand">Mon PEA</div>
+  <nav class="modes" id="modes" aria-label="Pages">
+    <button class="mode on" data-m="pf">Mon portefeuille</button>
+    <button class="mode" data-m="explore">Explorer</button>
   </nav>
   <input class="search" id="q" type="search" placeholder="Rechercher…" aria-label="Rechercher">
   <div class="chips" id="periods"></div>
+  <span class="meta" id="meta"></span>
 </header>
 
-<div class="layout" id="explore">
+<div class="layout" id="explore" hidden>
   <aside>
     <div class="seg" id="uni">
       <button class="on" data-u="etf">ETF</button><button data-u="act">Actions</button><button data-u="all">Tous</button>
@@ -82,7 +82,6 @@
 </div>
 
 <main class="page" id="pf" hidden></main>
-<main class="page" id="inv" hidden></main>
 
 <div class="tray" id="tray">
   <div id="pills" class="pills"></div>
@@ -99,9 +98,11 @@
 
 <script src="vendor/chart.umd.js"></script>
 <script src="data/core.js?v=__V__"></script>
+<script src="data/risk.js?v=__V__"></script>
 <script src="js/core.js?v=__V__"></script>
 <script src="js/explore.js?v=__V__"></script>
 <script src="js/portfolio.js?v=__V__"></script>
-<script src="js/invest.js?v=__V__"></script>
+<script src="js/risk.js?v=__V__"></script>
+<script src="js/plan.js?v=__V__"></script>
 </body>
 </html>

@@ -77,7 +77,8 @@ const TIP = {
   pru: "Prix de revient unitaire : prix moyen payé pour une part, frais compris.",
   hist: "Période passée sur laquelle sont mesurés le rendement, la volatilité et le Sharpe qui servent au classement.",
   crit: "Tes règles personnelles : pays ou secteurs à éviter ou à limiter, titres à écarter. Elles s'appliquent à toutes les propositions du site.",
-  dist: "Part du portefeuille qu'il faudrait déplacer pour coller exactement à ta cible. 0 % : tu y es."
+  dist: "Part du portefeuille qu'il faudrait déplacer pour coller exactement à ta cible. 0 % : tu y es.",
+  bad: "La baisse à laquelle s'attendre environ une année sur vingt : 1,65 fois la volatilité. Une estimation, pas un plancher."
 };
 const q = (k, right) => `<span class="q${right ? " tipr" : ""}" data-tip="${TIP[k]}">?</span>`;
 
@@ -88,7 +89,8 @@ const DEFAULTS = () => ({
   v: 2, favs: [], tx: [],
   target: [],                                                   // ma cible : [{id, w}] (w en %)
   sc: {list: [{name: "Scénario 1", lines: [], init: false}], active: 0},
-  set: {rf: null, add: 150, obj: "sharpe", win: 3, stocks: false, sells: true, monthly: 150, months: 6, crit: CRIT0()}
+  set: {rf: null, add: 500, win: 3, stocks: false, sells: false, crit: CRIT0(),
+    method: "div", slider: null, locks: [], cap: 0.4, maxNew: 3, moreOpen: false}
 });
 /* complète un état lu (navigateur ou fichier importé) avec les réglages apparus depuis */
 function normalize(s) {
@@ -485,12 +487,12 @@ function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add
 
 /* ---------- onglets ---------- */
 let MODE = "explore";
-const RENDER = {};                                             // rempli par chaque fichier : RENDER.explore, .pf, .inv
+const RENDER = {};                                             // rempli par chaque fichier : RENDER.explore, RENDER.pf
 function setMode(m) {
   MODE = m;
   document.body.className = "m-" + m;
   document.querySelectorAll("#modes .mode").forEach(b => b.classList.toggle("on", b.dataset.m === m));
-  ["explore", "pf", "inv"].forEach(x => { $(x).hidden = x !== m; });
+  ["explore", "pf"].forEach(x => { $(x).hidden = x !== m; });
   RENDER[m] && RENDER[m]();
   window.scrollTo(0, 0);
 }
@@ -498,7 +500,8 @@ document.querySelectorAll("#modes .mode").forEach(b => { b.onclick = () => setMo
 
 (() => {
   const nav = A.map(a => a.navDate).filter(Boolean).sort().pop();
-  $("meta").textContent = `${A.filter(a => a.k === "etf").length} ETF, ${A.filter(a => a.k === "act").length} actions · données du ${dmy(nav)} · mis à jour le ${DATA.generated}`;
+  $("meta").textContent = `Cours du ${dmy(nav)}`;
+  $("meta").title = `${A.filter(a => a.k === "etf").length} ETF, ${A.filter(a => a.k === "act").length} actions · mis à jour le ${DATA.generated}`;
   $("foot").innerHTML = `Sources : amundietf.fr (ETF), Yahoo Finance (cours et actions), BCE (taux sans risque : ${esc(DATA.rf.src)}).
     Les performances passées ne préjugent pas des performances futures. Pour les ETF synthétiques, top 10 et expositions sont ceux de l'indice répliqué.
     Volatilité, Sharpe et corrélations sont calculés sur les rendements hebdomadaires. Les classements et simulations reposent sur le passé et ne constituent pas un conseil en investissement.`;

@@ -3,7 +3,7 @@
    Mon portefeuille : positions déduites du journal, performance réelle, expositions
    ========================================================================== */
 
-let pfAlloc = "etf", pfJournal = true, pfHist = 3, pfRef = null;
+let pfJournal = false;
 const PEA_CAP = 20000;
 const TXLAB = {A: "Achat", V: "Vente", D: "Versement"};
 
@@ -37,133 +37,151 @@ function realPerf(P) {
   return {pts, twr: okTwr ? twr - 1 : null, gain: last.v - last.dep, since: tx[0].d};
 }
 
+/* portefeuille d'exemple : pour découvrir le site sans rien saisir */
+function loadDemo() {
+  const find = f => A.filter(a => a.k === "etf" && PX(a) && f((a.bench || "").toLowerCase(), a.name.toLowerCase()))
+    .sort((x, y) => x.w0 - y.w0 || (y.aum || 0) - (x.aum || 0))[0];
+  const picks = [
+    [find((b, n) => b.includes("msci world") && !/hedg|esg|screened|swap/.test(n)) || find(b => b.includes("msci world")), 4200],
+    [find((b, n) => b.includes("s&p 500") && !/hedg|equal|esg|screened/.test(n + b)), 2300],
+    [find(b => b.includes("nasdaq-100") && !b.includes("leverag")), 1700]].filter(x => x[0]);
+  const t0 = Math.max(0, T - 53), d0 = new Date(DATA.weeks[t0] * 864e5).toISOString().slice(0, 10);
+  S.tx = [{u: uid(), k: "D", d: d0, m: 9700}];
+  picks.forEach(([a, amt]) => {
+    const k = t0 - a.w0, px = k >= 0 ? PX(a) * a.w[k] / a.w[a.w.length - 1] : PX(a), q = Math.max(1, Math.round(amt / px));
+    S.tx.push({u: uid(), k: "A", d: d0, id: a.id, q, p: +px.toFixed(3), f: 0});
+  });
+  S.demo = true; S.set.add = Math.floor(portfolio().cash); save(); renderPf();
+}
+
 function renderPf() {
   const el = $("pf"), P = portfolio(), has = P.rows.length > 0;
   if (!S.tx.length) {
-    el.innerHTML = `<div class="welcome"><b>Ton portefeuille est vide</b>
-      Enregistre ton premier versement et tes achats : le site calcule ensuite le PRU, les liquidités, la performance et les expositions.<br>
-      <button class="btn primary" id="txNew">Enregistrer une opération</button> <button class="btn quiet" id="pfImport">Importer une sauvegarde</button></div>`;
+    el.innerHTML = `<div class="wrap"><div class="welcome">
+      <h1>Mon PEA</h1>
+      <p>Note tes versements et tes achats : le site calcule ta performance, ce que tu détiens vraiment derrière tes ETF, et les ordres à passer pour mieux diversifier.</p>
+      <p class="muted">Tout reste dans ce navigateur : rien n'est envoyé nulle part.</p>
+      <div class="actions"><button class="btn primary" id="txNew">Enregistrer une opération</button>
+        <button class="btn" id="demo">Voir avec un portefeuille d'exemple</button>
+        <button class="btn quiet" id="pfImport">Importer une sauvegarde</button></div></div></div>`;
     $("txNew").onclick = () => openTxDialog();
+    $("demo").onclick = loadDemo;
     $("pfImport").onclick = importData;
     return;
   }
-  const items = itemsOf(P.rows), st1 = pstats(items, 1), st3 = pstats(items, 3);
-  const buys = new Map();                                       // achats par titre, pour afficher la date
+  const items = itemsOf(P.rows);
+  const buys = new Map();
   S.tx.forEach(t => { if (t.k === "A") { if (!buys.has(t.id)) buys.set(t.id, []); buys.get(t.id).push(t); } });
   const since = r => { const b = (buys.get(r.a.id) || []).slice().sort((x, y) => x.d < y.d ? -1 : 1); if (!b.length) return "";
-    return b.length === 1 ? ` · acheté le ${dmy(b[0].d)} <a class="lnk" data-edit="${b[0].u}">modifier</a>` : ` · ${b.length} achats depuis le ${dmy(b[0].d)}`; };
+    return b.length === 1 ? `acheté le ${dmy(b[0].d)}` : `${b.length} achats depuis le ${dmy(b[0].d)}`; };
   const ter = P.rows.reduce((s, r) => s + r.w * (r.a.ter || 0), 0);
-  const rp = realPerf(P);
-  const cutNote = st3 && st3.cut ? ` sur ${Math.round(st3.W / 4.345)} mois` : "";
-  el.innerHTML = `
-    <div class="pfkpis num">
-      <div class="kpi"><small>Valeur totale</small><b>${eur(P.total + P.cash)}</b><div class="r">${P.hasDep ? `dont ${eur2(P.cash)} de liquidités` : `${P.rows.length} ligne${P.rows.length > 1 ? "s" : ""}`}</div></div>
-      <div class="kpi" data-tip="Écart entre la valeur actuelle des titres et leur prix de revient (PRU × quantité)."><small>Plus ou moins-value</small><b class="${cls(P.pnl)}">${has ? sgn(P.pnl, eur2) : "–"}</b><div class="r">${has && P.cost ? pct(P.pnl / P.cost, 1) : ""}</div></div>
-      <div class="kpi" data-tip="${TIP.sharpe}"><small>Sharpe 3 ans</small><b>${num(st3 && st3.sh)}</b><div class="r">allocation actuelle${cutNote}</div></div>
-      <div class="kpi" data-tip="${TIP.vol}"><small>Volatilité 1 an</small><b>${pctAbs(st1 && st1.vol)}</b><div class="r">allocation actuelle</div></div>
-      <div class="kpi" data-tip="${TIP.terpf}"><small>Frais moyens des ETF</small><b>${has ? terF(ter) : "–"}</b><div class="r">${has ? "≈ " + eur2(ter / 100 * P.total) + " par an" : ""}</div></div>
-      <div class="kpi tipr" data-tip="${TIP.dep}"><small>Versements</small><b>${eur(P.dep)}</b><div class="r">reste ${eur(Math.max(0, PEA_CAP - P.dep))} avant le plafond</div><div class="prog"><div style="width:${Math.min(100, P.dep / PEA_CAP * 100)}%"></div></div></div>
-    </div>
+  const rp = realPerf(P), last = rp && rp.pts[rp.pts.length - 1];
+  const snap = has ? snapshot(new Map(P.rows.map(r => [r.a.id, r.value]))) : null;
 
-    <div class="pfgrid">
-      <div class="panel"><h3>Mes positions</h3>
-        ${has ? `<table class="tb tpos"><tr><th>Titre</th><th>Quantité</th><th>PRU ${q("pru")}</th><th>Cours</th><th>Valeur</th><th>Poids</th><th>Plus ou moins-value</th></tr>
-        ${P.rows.map(r => `<tr><td class="nm"><b data-open="${r.a.id}">${esc(short(r.a.name))}</b><small>${esc(r.a.ticker)} · ${esc(kindOf(r.a))}${since(r)}</small></td>
-          <td class="num">${num(r.q, r.q % 1 ? 3 : 0)}</td><td class="num">${num(r.pru, 2)}</td>
-          <td class="num"><span data-tip="${pxSrc(r.a)}">${num(r.px, 2)}${r.a.mkt ? "" : ' <span class="tag y">VL</span>'}</span></td>
-          <td class="num">${eur2(r.value)}</td><td class="num">${pctAbs(r.w)}</td>
-          <td class="num ${cls(r.pnl)}">${sgn(r.pnl, eur2)} <span class="muted">(${pct(r.pnl / r.cost, 1)})</span></td></tr>`).join("")}
-        ${P.hasDep ? `<tr class="cash"><td>Liquidités</td><td></td><td></td><td></td><td class="num">${eur2(P.cash)}</td><td></td><td></td></tr>` : ""}
-        </table>` : `<p class="hint">Aucun titre en portefeuille pour l'instant.</p>`}
-        <div class="actions">
-          <button class="btn primary" id="txNew">Enregistrer une opération</button>
-          <button class="btn" id="jrToggle">${pfJournal ? "Masquer l'historique" : `Historique des opérations (${S.tx.length})`}</button>
-          <span class="sp"></span>
-          <button class="btn quiet" id="pfExport" data-tip="Enregistre ton portefeuille dans un fichier, pour le sauvegarder ou le reprendre sur un autre appareil.">Exporter</button>
-          <button class="btn quiet tipr" id="pfImport" data-tip="Remplace le portefeuille par celui d'un fichier exporté.">Importer</button>
-        </div>
-        ${pfJournal ? `<h3 style="margin-top:20px">Historique des opérations <span class="src">date, quantité, prix et frais modifiables</span></h3>
-          <div class="tscroll"><table class="tb jr"><tr><th>Date</th><th>Opération</th><th>Quantité</th><th>Prix</th><th>Frais</th><th>Montant</th><th></th></tr>
-          ${S.tx.map((t, i) => [t, i]).sort((x, y) => x[0].d < y[0].d ? 1 : x[0].d > y[0].d ? -1 : y[1] - x[1]).map(([t]) => {
-            const a = BY.get(t.id), amt = t.k === "D" ? t.m : t.q * t.p + (t.k === "A" ? 1 : -1) * (t.f || 0);
-            return `<tr><td>${dmy(t.d)}</td><td style="text-align:left;white-space:normal">${TXLAB[t.k]}${t.k === "D" ? "" : " · " + esc(a ? short(a.name) : t.id)}</td>
-              <td class="num">${t.k === "D" ? "" : num(t.q, t.q % 1 ? 3 : 0)}</td><td class="num">${t.k === "D" ? "" : num(t.p, 3)}</td>
-              <td class="num">${t.k === "D" ? "" : eur2(t.f || 0)}</td><td class="num">${eur2(amt)}</td>
-              <td><a class="lnk" data-edit="${t.u}">Modifier</a><button class="del" data-del="${t.u}" title="Supprimer">×</button></td></tr>`; }).join("")}</table></div>` : ""}
-        <p class="hint">Cours des ETF relevés sur Euronext Paris à la mise à jour du site (étiquette « VL » quand le cours manque). Tes données restent dans ce navigateur.</p>
+  el.innerHTML = `<div class="wrap">
+    ${S.demo ? `<div class="demo">Portefeuille d'exemple, pour voir comment marche le site. <button class="btn small" id="demoOff">L'effacer et saisir le mien</button></div>` : ""}
+    <nav class="steps" aria-label="Étapes"><a href="#s1">1. Mon PEA</a><a href="#s2">2. Ce que je détiens vraiment</a><a href="#s3">3. Que faire</a></nav>
+
+    <section class="sec" id="s1">
+      <h1>Mon PEA</h1>
+      <div class="sum num">
+        <div><small>Valeur</small><b>${eur(P.total + P.cash)}</b><span>${P.hasDep ? `dont ${eur(P.cash)} de cash` : `${P.rows.length} ligne${P.rows.length > 1 ? "s" : ""}`}</span></div>
+        <div><small>Plus ou moins-value</small><b class="${cls(P.pnl)}">${has ? sgn(P.pnl, eur) : "–"}</b><span>${has && P.cost ? pct(P.pnl / P.cost, 1) : ""}</span></div>
+        <div><small>Performance ${q("twr")}</small><b class="${cls(rp && rp.twr)}">${rp ? pct(rp.twr, 1) : "–"}</b><span>${rp ? `depuis le ${dmy(rp.since)}` : ""}</span></div>
+        <div><small>Versé ${q("dep")}</small><b>${eur(P.dep)}</b><span>reste ${eur(Math.max(0, PEA_CAP - P.dep))} avant le plafond</span><div class="prog"><div style="width:${Math.min(100, P.dep / PEA_CAP * 100)}%"></div></div></div>
+        <div><small>Frais des ETF ${q("terpf", true)}</small><b>${has ? terF(ter) : "–"}</b><span>${has ? "environ " + eur(ter / 100 * P.total) + " par an" : ""}</span></div>
       </div>
-      <div class="panel"><h3>Répartition <span class="ctrlr">${[["etf", "Ligne"], ["zone", "Zone"], ["cat", "Type"]].map(([k, l]) =>
-          `<button class="chip ${pfAlloc === k ? "on" : ""}" data-alloc="${k}">${l}</button>`).join("")}</span></h3>
-        ${has ? allocHTML((() => { const m = new Map(); P.rows.forEach(r => { const k = pfAlloc === "etf" ? short(r.a.name) : r.a[pfAlloc]; m.set(k, (m.get(k) || 0) + r.w); }); return [...m.entries()]; })())
-              : `<p class="hint">La répartition apparaîtra après ton premier achat.</p>`}
-        ${has ? `<h3 style="margin-top:20px">Diversification ${q("corr")}</h3>
-          ${P.rows.length > 1 ? corrTable(P.rows.map(r => r.a)) : ""}
-          <div class="alerts" style="margin-top:10px">${diversAlerts(P.rows)}</div>` : ""}
+
+      ${has ? `<div class="tscroll"><table class="tb lines">
+        <thead><tr><th>Titre</th><th class="r">Parts</th><th class="r">PRU ${q("pru")}</th><th class="r">Cours</th><th class="r">Valeur</th><th class="r">Poids</th><th class="r">Plus ou moins-value</th></tr></thead>
+        <tbody>${P.rows.map(r => `<tr><td class="nm"><button class="link" data-open="${r.a.id}">${esc(short(r.a.name))}</button><small>${esc(kindOf(r.a))} · ${since(r)}</small></td>
+          <td class="r num">${num(r.q, r.q % 1 ? 3 : 0)}</td><td class="r num">${num(r.pru, 2)}</td>
+          <td class="r num"><span data-tip="${pxSrc(r.a)}">${num(r.px, 2)}${r.a.mkt ? "" : ' <span class="tag y">VL</span>'}</span></td>
+          <td class="r num">${eur(r.value)}</td><td class="r num">${pctAbs(r.w, 0)}</td>
+          <td class="r num ${cls(r.pnl)}">${sgn(r.pnl, eur)} <span class="muted">${pct(r.pnl / r.cost, 1)}</span></td></tr>`).join("")}
+        ${P.hasDep ? `<tr class="cash"><td>Cash</td><td></td><td></td><td></td><td class="r num">${eur(P.cash)}</td><td></td><td></td></tr>` : ""}</tbody>
+      </table></div>` : `<p class="muted">Aucun titre pour l'instant.</p>`}
+      <div class="actions">
+        <button class="btn primary" id="txNew">Enregistrer une opération</button>
+        <button class="btn" id="jrToggle">${pfJournal ? "Masquer l'historique" : `Historique (${S.tx.length})`}</button>
+        <span class="sp"></span>
+        <button class="btn quiet" id="pfExport" data-tip="Enregistre ton portefeuille dans un fichier, pour le garder ou le reprendre sur un autre appareil.">Exporter</button>
+        <button class="btn quiet tipr" id="pfImport" data-tip="Remplace le portefeuille par celui d'un fichier exporté.">Importer</button>
       </div>
-    </div>
+      ${pfJournal ? journalHTML() : ""}
+      ${rp && rp.pts.length > 1 ? `<h3>Valeur dans le temps</h3><div class="chart" style="height:220px"><canvas id="rpChart"></canvas></div>
+        <p class="hint">Un point par semaine. ${P.hasDep ? "" : "Aucun versement saisi : les achats comptent comme des versements."}</p>` : ""}
+    </section>
 
-    ${has ? `
-    <div class="row3">
-      <div class="panel"><h3>Secteurs</h3>${barsHTML(expo(items, "sectors").slice(0, 10))}</div>
-      <div class="panel"><h3>Pays</h3>${barsHTML(expo(items, "countries").slice(0, 10))}</div>
-      <div class="panel"><h3>Sociétés détenues</h3>${barsHTML(expo(items, "top10").slice(0, 10))}
-        <p class="hint">Via les 10 premières lignes de chaque ETF, soit ${pctAbs(expo(items, "top10").reduce((s, x) => s + x[1], 0), 0)} du portefeuille.</p></div>
-    </div>
-    <div class="pfgrid">
-      <div class="panel"><h3>Performance réelle <span class="src">depuis le ${dmy(rp.since)}</span></h3>
-        <div class="ba num">
-          <div class="kpi"><span>Versé</span><b>${eur2(rp.pts[rp.pts.length - 1].dep)}</b></div>
-          <div class="kpi"><span>Valeur</span><b>${eur2(rp.pts[rp.pts.length - 1].v)}</b></div>
-          <div class="kpi"><span>Gain</span><b class="${cls(rp.gain)}">${sgn(rp.gain, eur2)}</b></div>
-          <div class="kpi tipr" data-tip="${TIP.twr}"><span>Performance</span><b class="${cls(rp.twr)}">${pct(rp.twr, 1)}</b></div></div>
-        ${rp.pts.length > 1 ? `<div style="position:relative;height:260px"><canvas id="rpChart"></canvas></div>`
-          : `<p class="hint">La courbe apparaîtra dès la semaine prochaine, quand il y aura deux points à relier.</p>`}
-        <p class="hint">Un point par semaine, dividendes réinvestis. ${P.hasDep ? "" : "Aucun versement saisi : les achats tiennent lieu d'apports."}</p></div>
-      <div class="panel"><h3>Si j'avais eu cette allocation <span class="ctrlr">${[[1, "1 an"], [3, "3 ans"], [5, "5 ans"], [10, "Max"]].map(([k, l]) =>
-          `<button class="chip ${pfHist === k ? "on" : ""}" data-ph="${k}">${l}</button>`).join("")}</span></h3>
-        <div class="formrow">Comparer à ${pickerHTML(pfRef ? BY.get(pfRef) : null, "un ETF ou une action…")}</div>
-        <div class="ba num" id="pfStats"></div><div id="pfTrunc"></div>
-        <div style="position:relative;height:240px"><canvas id="pfChart"></canvas></div>
-        <p class="hint">Tes poids actuels appliqués au passé, à poids constants. Ce n'est pas ta performance réelle.</p></div>
-    </div>` : ""}`;
+    ${has ? `<section class="sec" id="s2">
+      <h2>Ce que je détiens vraiment</h2>
+      ${heldHTML(P, snap)}
+    </section>` : ""}
 
-  // événements
+    <section class="sec" id="s3">
+      <h2>Que faire</h2>
+      <div id="plan"></div>
+    </section>
+  </div>`;
+
   $("txNew").onclick = () => openTxDialog();
   $("jrToggle").onclick = () => { pfJournal = !pfJournal; renderPf(); };
   $("pfExport").onclick = exportData;
   $("pfImport").onclick = importData;
+  if ($("demoOff")) $("demoOff").onclick = () => { S.tx = []; S.demo = false; S.set.locks = []; save(); renderPf(); };
   el.querySelectorAll("[data-open]").forEach(x => { x.onclick = () => openDrawer(x.dataset.open); });
   el.querySelectorAll("[data-del]").forEach(b => { b.onclick = () => { S.tx = S.tx.filter(t => t.u !== b.dataset.del); save(); renderPf(); toast("Opération supprimée"); }; });
   el.querySelectorAll("[data-edit]").forEach(b => { b.onclick = ev => { ev.stopPropagation(); const t = S.tx.find(x => x.u === b.dataset.edit); if (t) openTxDialog(Object.assign({edit: true}, t)); }; });
-  el.querySelectorAll("[data-alloc]").forEach(b => { b.onclick = () => { pfAlloc = b.dataset.alloc; renderPf(); }; });
-  el.querySelectorAll("[data-ph]").forEach(b => { b.onclick = () => { pfHist = +b.dataset.ph; renderPf(); }; });
-  if (!has) return;
-
-  if (rp.pts.length > 1) lineChart("rp", $("rpChart"), [
+  if (rp && rp.pts.length > 1) lineChart("rp", $("rpChart"), [
     {label: "Valeur", data: rp.pts.map(p => ({x: p.x, y: p.v})), color: SER[0]},
     {label: "Versé", data: rp.pts.map(p => ({x: p.x, y: p.dep})), color: GREY, dash: true, stepped: true}], {fmt: eur2, unit: " €"});
-
-  const pk = el.querySelector(".formrow .pick");
-  bindPicker(pk, a => { pfRef = a.id; renderPf(); });
-  pk.querySelector("input").addEventListener("change", ev => { if (!ev.target.value.trim() && pfRef) { pfRef = null; renderPf(); } });
-  const want = pfHist === 10 ? 0 : T - 1 - WIN[pfHist];
-  const ser = pseries(items, want), ref = pfRef ? BY.get(pfRef) : null;
-  const series = [{label: "Mon allocation", data: ser.map(p => ({x: weekMs(p[0]), y: p[1]})), color: SER[0]}];
-  let sr = null;
-  if (ref && ser.length) {
-    const rs = pseries([[ref, 1]], ser[0][0]).filter(p => p[0] >= ser[0][0]);
-    if (rs.length && rs[0][0] === ser[0][0]) { series.push({label: short(ref.name), data: rs.map(p => ({x: weekMs(p[0]), y: p[1]})), color: SER[1], dash: true}); sr = seriesStats(rs); }
-  }
-  lineChart("pfh", $("pfChart"), series);
-  const sp = seriesStats(ser);
-  const kp = (l, x, y, f, c) => `<div class="kpi"><span>${l}</span><b class="${c ? cls(x) : ""}">${f(x)}</b>${sr ? `<span class="ref" style="color:${SER[1]}">${f(y)}</span>` : ""}</div>`;
-  $("pfStats").innerHTML = kp("Performance", sp.cum, sr && sr.cum, v => pct(v, 1), true) + kp("Par an", sp.ann, sr && sr.ann, v => pct(v, 1), true)
-    + kp("Volatilité", sp.vol, sr && sr.vol, pctAbs) + kp("Perte max", sp.mdd, sr && sr.mdd, pctAbs);
-  const lim = P.rows.reduce((x, r) => !x || r.a.w0 > x.w0 ? r.a : x, null);
-  $("pfTrunc").innerHTML = ser.length && ser[0][0] > want + 3
-    ? `<div class="alert w" style="margin-bottom:10px">Historique commun depuis le ${dateOfDay(DATA.weeks[ser[0][0]])} seulement : <b>${esc(short(lim.name))}</b> n'existait pas avant.</div>` : "";
+  renderPlan($("plan"));
 }
 RENDER.pf = renderPf;
+
+function journalHTML() {
+  return `<div class="tscroll"><table class="tb jr"><thead><tr><th>Date</th><th>Opération</th><th class="r">Parts</th><th class="r">Prix</th><th class="r">Frais</th><th class="r">Montant</th><th></th></tr></thead><tbody>
+    ${S.tx.map((t, i) => [t, i]).sort((x, y) => x[0].d < y[0].d ? 1 : x[0].d > y[0].d ? -1 : y[1] - x[1]).map(([t]) => {
+      const a = BY.get(t.id), amt = t.k === "D" ? t.m : t.q * t.p + (t.k === "A" ? 1 : -1) * (t.f || 0);
+      return `<tr><td>${dmy(t.d)}</td><td>${TXLAB[t.k]}${t.k === "D" ? "" : " · " + esc(a ? short(a.name) : t.id)}</td>
+        <td class="r num">${t.k === "D" ? "" : num(t.q, t.q % 1 ? 3 : 0)}</td><td class="r num">${t.k === "D" ? "" : num(t.p, 2)}</td>
+        <td class="r num">${t.k === "D" ? "" : eur2(t.f || 0)}</td><td class="r num">${eur2(amt)}</td>
+        <td class="r"><button class="link" data-edit="${t.u}">Modifier</button> <button class="del" data-del="${t.u}" aria-label="Supprimer">×</button></td></tr>`; }).join("")}</tbody></table></div>`;
+}
+
+/* section 2 : vraie diversification, facteurs, expositions */
+function heldHTML(P, snap) {
+  const items = itemsOf(P.rows), b = snap && snap.bets, f = snap && snap.fac;
+  const nLines = P.rows.length;
+  const betTxt = b == null ? "" : nLines === 1 ? "Une seule ligne : un seul pari."
+    : `Tes ${nLines} lignes se comportent comme <b>${num(b, 1)}</b> placement${b >= 1.95 ? "s" : ""} indépendant${b >= 1.95 ? "s" : ""}.`
+      + (b < nLines * 0.6 ? " Elles montent et baissent en grande partie ensemble." : " Elles se complètent bien.");
+  const facRows = f ? f.named.map(x => [x.f.label, x.share, x]).concat([["Propre à chaque titre ou à de petits groupes", f.rest, null]])
+    .filter(x => x[1] >= 0.005).sort((x, y) => y[1] - x[1]) : [];
+  const lean = x => !x || !x.f.trait ? "" : `<small class="${x.dir > 0 ? "" : "muted"}">${x.dir > 0 ? "tu en as plus que la moyenne" : "tu en as moins que la moyenne"}</small>`;
+  return `<div class="held">
+    <div class="bigstat">
+      <div class="v num">${b == null ? "–" : num(b, 1)}</div>
+      <div><b>Vraie diversification</b><p>${betTxt}</p>
+        <details><summary>Comment c'est calculé</summary>
+        <p>On additionne le risque de chaque ligne prise seule, on le divise par le risque du portefeuille entier, et on met au carré.
+        Si tout bouge ensemble, on obtient 1. Avec des lignes indépendantes de même risque, on obtient leur nombre.
+        Les corrélations viennent de 5 ans de cours hebdomadaires, nettoyées du bruit statistique par la théorie des matrices aléatoires (loi de Marchenko-Pastur).</p></details></div>
+    </div>
+    ${f ? `<h3>D'où vient ton risque</h3>
+      <div class="bars">${facRows.map(([n, w, x]) => `<div class="row"><div class="lb">${esc(n)}${lean(x)}</div>
+        <div class="track"><div class="fill" style="width:${Math.max(1, w * 100)}%"></div></div><div class="v num">${pctAbs(w, 0)}</div></div>`).join("")}</div>
+      <p class="hint">Chaque ligne est un mouvement commun à de nombreux titres, trouvé dans les données (un vecteur propre de la matrice de corrélation). Le marché fait monter ou baisser presque tout en même temps.</p>` : ""}
+    <div class="row3">
+      <div><h3>Pays</h3>${barsHTML(expo(items, "countries").slice(0, 8))}</div>
+      <div><h3>Secteurs</h3>${barsHTML(expo(items, "sectors").slice(0, 8))}</div>
+      <div><h3>Entreprises</h3>${barsHTML(expo(items, "top10").slice(0, 8))}
+        <p class="hint">À partir des 10 premières lignes de chaque ETF (${pctAbs(expo(items, "top10").reduce((s, x) => s + x[1], 0), 0)} du portefeuille).</p></div>
+    </div>
+    ${heldAlerts(P.rows, items)}
+  </div>`;
+}
+
 
 /* ---------- dialogue : une opération ---------- */
 function openTxDialog(pre) {
@@ -280,4 +298,17 @@ function importData() {
     rd.readAsText(f);
   };
   inp.click();
+}
+
+/* doublons et concentrations (la vraie diversification dit déjà si les lignes se ressemblent) */
+function heldAlerts(rows, items) {
+  const out = [];
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++)
+    if (rows[i].a.fam === rows[j].a.fam) out.push(`<b>${esc(short(rows[i].a.name))}</b> et <b>${esc(short(rows[j].a.name))}</b> suivent le même indice : c'est un doublon.`);
+  const c = topOf(expo(items, "countries")), s = topOf(expo(items, "sectors"));
+  if (c && c[1] > 0.5) out.push(`${pctAbs(c[1], 0)} du portefeuille dépend d'un seul pays : <b>${esc(c[0])}</b>.`);
+  if (s && s[1] > 0.3) out.push(`Le secteur <b>${esc(s[0])}</b> pèse ${pctAbs(s[1], 0)} du portefeuille.`);
+  const noPea = rows.filter(r => r.a.pea === false);
+  if (noPea.length) out.push(`${noPea.map(r => `<b>${esc(short(r.a.name))}</b>`).join(", ")} : non éligible au PEA.`);
+  return out.length ? `<div class="alerts">${out.map(t => `<div class="alert w">${t}</div>`).join("")}</div>` : "";
 }

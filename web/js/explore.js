@@ -300,9 +300,9 @@ function openDrawer(id) {
       ${a.url ? `<span class="badge"><a href="${a.url}" target="_blank" rel="noopener">Fiche Amundi</a></span>` : ""}</div>
     <div class="actions" style="margin-top:0">
       <button class="btn ${inPick ? "" : "primary"}" data-pick>${inPick ? "Retirer de la comparaison" : "Comparer"}</button>
-      <button class="btn" data-sim>Ajouter au simulateur</button>
+      <button class="btn" data-sim>Ajouter à ma cible</button>
       <button class="btn quiet" data-fav>${favs.has(id) ? "★ Suivi" : "☆ Suivre"}</button>
-      <button class="btn quiet" data-excl data-tip="Écarte ce titre, et les autres parts du même indice, des propositions de l'onglet Investir. Réversible dans « Mes critères ».">${S.set.crit.excl.includes(id) ? "Écarté des propositions · rétablir" : "Ne plus me le proposer"}</button></div>
+      <button class="btn quiet" data-excl data-tip="Écarte ce titre, et les autres parts du même indice, des propositions de « Que faire ». Réversible dans « Mes critères ».">${S.set.crit.excl.includes(id) ? "Écarté des propositions · rétablir" : "Ne plus me le proposer"}</button></div>
     <div class="sect"><h3>Évolution <span class="src">${esc(a.bench)}</span></h3>
       <div class="ctrl">${winButtons(dWin)}${act ? "" : `<label><input type="checkbox" data-bench ${dBench ? "checked" : ""}> Indice</label>`}</div>
       <div class="chartbox"><canvas id="dChart"></canvas></div></div>
@@ -337,12 +337,12 @@ function openDrawer(id) {
   const cb = d.querySelector("[data-bench]"); if (cb) cb.onchange = ev => { dBench = ev.target.checked; redraw(); };
   d.querySelector("[data-pick]").onclick = () => togglePick(id);
   d.querySelector("[data-fav]").onclick = () => { toggleFav(id); openDrawer(id); };
-  d.querySelector("[data-sim]").onclick = () => { addToScenario(id); closeAll(); };
+  d.querySelector("[data-sim]").onclick = () => { addToTarget(id); closeAll(); };
   d.querySelector("[data-excl]").onclick = () => {
     const c = S.set.crit, was = c.excl.includes(id);
     c.excl = was ? c.excl.filter(x => x !== id) : c.excl.concat(id); save();
     toast(was ? "Ce titre peut de nouveau être proposé" : "Ce titre ne sera plus proposé");
-    if (MODE === "inv") RENDER.inv();
+    if (MODE === "pf") RENDER.pf();
     openDrawer(id);
   };
   d.querySelectorAll("[data-open]").forEach(r => { r.onclick = () => openDrawer(r.dataset.open); });
