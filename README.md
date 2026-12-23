@@ -4,7 +4,8 @@ Un site pour voir ce que contient vraiment un PEA et décider quoi acheter : les
 
 https://oscardwy.github.io/PEA/
 
-- **Portefeuille** : la carte des pays, secteurs et entreprises derrière les lignes, puis une proposition calculée sur les réglages choisis, avec les ordres à passer.
+- **Mon PEA** : les pays, secteurs et entreprises derrière les lignes, la performance, le risque.
+- **Améliorer** : trois réglages, l'avant et l'après, les ordres à passer. La proposition respecte toujours les réglages.
 - **Catalogue** : tous les titres, avec filtres, fiches et comparateur.
 - **Méthode** : comment le site choisit, avec les chiffres du jour.
 
@@ -16,8 +17,6 @@ Les positions restent dans le navigateur. Rien n'est envoyé à un serveur.
 2. La part des États-Unis dans les actions est choisie. Les autres zones se partagent le reste à risque égal (*equal risk contribution*, sur trois ans de rendements hebdomadaires).
 3. Il ajoute du monétaire jusqu'à rester sous la perte max choisie, mesurée en rejouant le portefeuille en 2020 et en 2022.
 4. Il cherche les ordres qui rapprochent le plus le portefeuille de cette cible (moindres carrés sous contraintes, gradient projeté), puis les arrondit en parts entières, frais compris.
-
-Le nombre de paris indépendants est le carré du ratio de diversification (Choueifaty et Coignard, 2008).
 
 Avant la création d'un ETF récent, le calcul utilise les ETF larges de ses zones.
 

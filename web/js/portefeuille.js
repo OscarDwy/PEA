@@ -1,12 +1,12 @@
 "use strict";
 /* ==========================================================================
-   Page Portefeuille : réglages, répartition, options, lignes
+   Page Mon PEA : ce que contient le portefeuille aujourd'hui
    ========================================================================== */
 
 const TXLAB = {A: "Achat", V: "Vente", D: "Versement"};
-const UI = {view: "c", tab: "prop", now: false};                // vue de la répartition, onglet de droite, carte d'aujourd'hui ou proposée
-let NOW = null, PROP = null;                                    // mesures d'aujourd'hui, proposition
-const C_NOW = "#7a828d", C_OPT = "#4c8dff";
+const UI = {view: "c", cmp: "z"};                               // vues choisies : répartition, comparaison
+let NOW = null;                                                 // mesures du portefeuille d'aujourd'hui
+const C_NOW = "#aab3c0", C_ACC = "#1f55e0";
 
 /* Valeur du portefeuille semaine après semaine, à partir du journal */
 function realPerf(P) {
@@ -47,39 +47,40 @@ function loadDemo() {
     const k = t0 - a.w0, px = k >= 0 ? PX(a) * a.w[k] / a.w[a.w.length - 1] : PX(a);
     S.tx.push({u: uid(), k: "A", d: d0, id, q: Math.max(1, Math.round(amt / px)), p: +px.toFixed(3), f: 0});
   });
-  S.demo = true; S.set.add = 3000; S.set.sells = true; save();
+  S.demo = true; S.set.add = 3000; save();
 }
 
-/* ---------- répartition : poids par pays, secteur, entreprise ou titre ---------- */
+/* ---------- répartition des actions par pays, secteur ou entreprise (le fonds monétaire n'y entre pas) ---------- */
 function split(st, view) {
-  const m = new Map(), add = (n, v) => m.set(n, (m.get(n) || 0) + v);
-  if (st) st.items.forEach(([a, val]) => {
-    const w = val / st.tot;
-    if (view === "l") return add(nick(a), w);
+  const m = new Map(), add = (n, v) => m.set(n, (m.get(n) || 0) + v), act = st ? st.items.filter(x => !isCash(x[0])) : [], tot = act.reduce((s, x) => s + x[1], 0);
+  act.forEach(([a, val]) => {
+    const w = val / tot;
+    if (view === "z") return ZK.forEach(z => { const x = zoneMix(a)[z]; if (x) add(ZONES[z], w * x); });
     if (view === "f") return a.top10.forEach(([n, x]) => add(FIRM.name(n), w * x));
-    const rows = view === "s" ? a.sectors : a.countries, tot = rows.reduce((s, x) => s + x[1], 0);
-    if (tot > 0.2) rows.forEach(([n, x]) => add(n === "Hong Kong" ? "Chine" : n || "Autres", w * x / tot));
+    const rows = view === "s" ? a.sectors : a.countries, sum = rows.reduce((s, x) => s + x[1], 0);
+    if (sum > 0.2) rows.forEach(([n, x]) => add(n === "Hong Kong" ? "Chine" : n || "Autres", w * x / sum));
     else if (view === "s") add("Autres", w);
     else ZK.forEach(z => { if (zoneMix(a)[z]) add(ZONES[z], w * zoneMix(a)[z]); });
   });
   return m;
 }
-/* lignes affichées : les plus grosses des deux portefeuilles, le reste réuni */
-function bars(now, sel, view, max) {
-  const A0 = split(now, view), B0 = sel ? split(sel, view) : null, top = n => Math.max(A0.get(n) || 0, B0 ? B0.get(n) || 0 : 0);
-  let names = [...new Set([...A0.keys(), ...(B0 ? B0.keys() : [])])].filter(n => n !== "Autres" && top(n) >= 0.0005).sort((x, y) => (B0 ? B0.get(y) || 0 : A0.get(y)) - (B0 ? B0.get(x) || 0 : A0.get(x)) || top(y) - top(x));
-  if (names.length > max) names = names.sort((x, y) => top(y) - top(x)).slice(0, max - (view === "f" ? 0 : 1)).sort((x, y) => ((B0 || A0).get(y) || 0) - ((B0 || A0).get(x) || 0));
-  const rows = names.map(n => ({n, a: A0.get(n) || 0, b: B0 ? B0.get(n) || 0 : null})), rest = (M, k) => (M ? [...M.values()].reduce((s, x) => s + x, 0) : 0) - rows.reduce((s, r) => s + (r[k] || 0), 0);
-  if (view !== "f") { const a = rest(A0, "a"), b = B0 ? rest(B0, "b") : null; if (Math.max(a, b || 0) > 0.004) rows.push({n: "Autres", a, b}); }
-  return {rows};
+/* les plus gros noms d'une ou deux répartitions, triés sur la dernière, le reste réuni */
+function topRows(maps, max, rest) {
+  const last = maps[maps.length - 1], g = (m, n) => m.get(n) || 0, top = n => Math.max(...maps.map(m => g(m, n)));
+  let names = [...new Set(maps.flatMap(m => [...m.keys()]))].filter(n => n !== "Autres" && top(n) >= 0.004).sort((x, y) => top(y) - top(x)).slice(0, max).sort((x, y) => g(last, y) - g(last, x) || top(y) - top(x));
+  const rows = names.map(n => ({n, v: maps.map(m => g(m, n))}));
+  if (rest) { const o = maps.map((m, k) => Math.max(0, [...m.values()].reduce((s, x) => s + x, 0) - rows.reduce((s, x) => s + x.v[k], 0))); if (Math.max(...o) > 0.004) rows.push({n: "Autres", v: o}); }
+  return rows;
 }
-const mix = (t, grey) => { const a = [38, 43, 50], b = grey ? [200, 206, 214] : [76, 141, 255]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join()})`; };
-function paintMap(M, grey) {
+const share = (v, d) => v > 0 && v < 0.005 && !d ? "<\u00a01\u00a0%" : v ? pctAbs(v, d) : "–";
+const barW = (v, max) => v ? Math.max(0.8, v / max * 100).toFixed(1) : 0;
+const mix = t => { const a = [214, 224, 246], b = [31, 85, 224]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join()})`; };
+function paintMap(M) {
   const el = $("world");
   if (!el.firstChild) el.innerHTML = `<svg viewBox="0 0 1000 ${MONDE.h - 26}" role="img" aria-label="Carte du monde"><path d="${MONDE.autres}"/>${Object.entries(MONDE.pays).map(([n, d]) => `<path data-n="${n}" d="${d}"><title></title></path>`).join("")}</svg>`;
   el.querySelectorAll("[data-n]").forEach(p => {
     const v = M.get(p.dataset.n) || 0;
-    p.style.fill = v < 0.002 ? "" : mix(0.18 + 0.82 * Math.min(1, Math.sqrt(v / 0.5)), grey); p.firstChild.textContent = `${p.dataset.n} ${pctAbs(v, 1)}`;
+    p.style.fill = v < 0.002 ? "" : mix(Math.min(1, Math.sqrt(v / 0.5))); p.firstChild.textContent = `${p.dataset.n} ${pctAbs(v, 1)}`;
   });
 }
 
@@ -87,132 +88,65 @@ function paintMap(M, grey) {
 function renderPf() {
   if (!S.tx.length && !S.started) loadDemo();
   $("pf").innerHTML = `<div class="wrap">
-    <div class="hero"><div><h1 class="num" id="tot"></h1><p id="gain" class="num"></p></div>
-      ${S.demo ? `<div class="demo"><span class="tagx">Exemple</span><button class="btn primary" id="mine">Saisir mon PEA</button></div>` : ""}</div>
-    <section class="box setbar" id="setbar" aria-label="Réglages"></section>
+    ${demoBar()}
+    <div class="hero"><div><h1 class="num" id="tot"></h1><p id="gain" class="num"></p></div><button class="btn primary big" id="go">Améliorer mon PEA</button></div>
+    <dl class="kpis2" id="kpis"></dl>
     <div class="board">
-      <section class="box"><div class="boxh"><div class="seg2" id="mapTabs"></div><div class="key" id="key"></div></div>
+      <section class="box"><div class="boxh"><h2>Répartition</h2><div class="seg2" id="mapTabs"></div></div>
         <div id="world"></div><div id="bars"></div><div class="evo" id="evo" hidden></div></section>
-      <section class="box"><div class="boxh"><div class="seg2" id="sideTabs"></div></div><div id="side"></div></section>
-    </div>
-    <p class="small">Simulateur, pas un conseil en investissement. Données gardées dans ton navigateur.</p>
-  </div>`;
-  if ($("mine")) $("mine").onclick = () => { S.tx = []; S.demo = false; S.started = true; S.set.locks = []; S.set.sells = false; UI.tab = "lines"; save(); renderPf(); const i = document.querySelector("#side .pick input"); if (i) i.focus(); };
-  paintSet(); refresh();
+      <section class="box"><div class="boxh"><h2>Mes lignes</h2></div><div id="side"></div></section>
+    </div>${LEGAL}</div>`;
+  $("go").onclick = () => setMode("am");
+  bindDemo(); refresh();
 }
 RENDER.pf = renderPf;
-
-/* tout recalculer (lignes ou réglages modifiés) */
+const LEGAL = `<p class="small">Simulateur, pas un conseil en investissement. Données gardées dans ton navigateur.</p>`;
+const demoBar = () => S.demo ? `<div class="demo"><span><b>Exemple</b></span><button class="link" id="mine">Saisir mon PEA</button></div>` : "";
+function bindDemo() {
+  if ($("mine")) $("mine").onclick = () => { S.tx = []; S.demo = false; S.started = true; S.set.locks = []; S.set.prof.conv = []; save(); setMode("pf"); const i = document.querySelector("#side .pick input"); if (i) i.focus(); };
+}
 function refresh() {
-  const P = portfolio();
-  NOW = measure(new Map(P.rows.map(r => [r.a.id, r.value])));
-  PROP = propose(P, S.set);
-  paint(); paintSide();
+  NOW = measure(new Map(portfolio().rows.map(r => [r.a.id, r.value])));
+  paint(); paintLines($("side"));
 }
 const segHTML = (id, items, cur, lab) => `<div class="seg2" id="${id}" role="group" aria-label="${lab}">${items.map(([v, l]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}">${l}</button>`).join("")}</div>`;
 const bindSeg = (id, f) => $(id).querySelectorAll("button").forEach(b => { b.onclick = () => f(b.dataset.v); });
 const numOf = s => { const v = parseFloat(String(s).replace(/[\s\u202f\u00a0]/g, "").replace(",", ".")); return isFinite(v) && v > 0 ? v : 0; };
+const KPI = [["Perte en krach", s => pct(s.worst, 0), "Pire résultat entre mars 2020 et l'année 2022, avec ces poids"], ["Volatilité", s => pctAbs(s.vol, 1), "Ampleur des variations sur un an"], ["Frais des ETF", s => terF(s.ter), "Par an, déjà compris dans les cours"]];
 
-/* ---------- réglages ---------- */
-function paintSet() {
-  const p = S.set.prof, near = (v, l) => l.reduce((b, x) => Math.abs(x - v * 100) < Math.abs(b - v * 100) ? x : b);
-  const f = (l, h) => `<div class="f"><span>${l}</span>${h}</div>`;
-  $("setbar").innerHTML = f("À investir", `<label class="money"><input id="budget" inputmode="numeric" class="num" aria-label="Montant à investir" value="${S.set.add ? nf(S.set.add, 0) : ""}" placeholder="0">€</label>`)
-    + f("Perte max en krach", segHTML("sDD", [10, 15, 20, 25, 30].map(v => [v, `-${v}\u00a0%`]), near(p.dd, [10, 15, 20, 25, 30]), "Perte maximale acceptée"))
-    + f("États-Unis, part des actions", segHTML("sUS", [0, 20, 30, 40, 60].map(v => [v, `${v}\u00a0%`]), near(p.us, [0, 20, 30, 40, 60]), "Part des États-Unis dans les actions"))
-    + f("Ventes", segHTML("sV", [[0, "Non"], [1, "Oui"]], S.set.sells ? 1 : 0, "Ventes autorisées"))
-    + f("Convictions", `<button class="money as" id="convs">${p.conv.length ? p.conv.map(c => BY.get(c.id)).filter(Boolean).map(a => esc(nick(a))).join(", ") : "Ajouter"}</button>`);
-  const up = g => { g(); save(); paintSet(); refresh(); }, b = $("budget");
-  b.onchange = () => up(() => { S.set.add = Math.round(numOf(b.value)); }); b.onkeydown = e => { if (e.key === "Enter") b.blur(); };
-  bindSeg("sDD", v => up(() => { p.dd = v / 100; })); bindSeg("sUS", v => up(() => { p.us = v / 100; }));
-  bindSeg("sV", v => up(() => { S.set.sells = v === "1"; }));
-  $("convs").onclick = openConv;
-}
-function addConv(id) {
-  const c = S.set.prof.conv;
-  if (!c.some(x => x.id === id)) { if (c.length >= 3) return toast("3 convictions maximum"); c.push({id, w: 0.1}); }
-  save(); toast("Ajouté aux convictions");
-}
-function openConv() {
-  const dlg = $("dialog"), c = S.set.prof.conv;
-  const draw = () => {
-    dlg.innerHTML = `<h2>Convictions</h2><p class="sub">Titres à avoir dans la proposition, 3 maximum</p>
-      ${c.map((x, i) => { const a = BY.get(x.id); return a ? `<div class="conv"><span>${esc(nick(a))} <small>${esc(a.ticker)}</small></span>${segHTML("cw" + i, [5, 10, 15, 20].map(w => [w, w + "\u00a0%"]), Math.round(x.w * 100), "Poids")}<button class="ic" data-cx="${i}" aria-label="Retirer">×</button></div>` : ""; }).join("")}
-      ${c.length < 3 ? pickerHTML(null, "Action ou ETF") : ""}<div class="foot"><button class="btn primary" id="cOk">Fermer</button></div>`;
-    c.forEach((x, i) => { if ($("cw" + i)) bindSeg("cw" + i, v => { x.w = v / 100; save(); draw(); }); });
-    dlg.querySelectorAll("[data-cx]").forEach(b => { b.onclick = () => { c.splice(+b.dataset.cx, 1); save(); draw(); }; });
-    const pk = dlg.querySelector(".pick"); if (pk) bindPicker(pk, a => { if (!c.some(x => x.id === a.id)) c.push({id: a.id, w: 0.1}); save(); draw(); }, a => a.pea !== false && !isCash(a));
-    $("cOk").onclick = closeAll;
-  };
-  draw(); show("dialog", () => { if (MODE === "pf") { paintSet(); refresh(); } });
-}
-
-/* ---------- valeur et répartition ---------- */
-const proposal = () => PROP && PROP.orders.length ? PROP : null;
 function paint() {
-  const P = portfolio(), o = proposal(), rp = realPerf(P);
+  const P = portfolio(), rp = realPerf(P);
   $("tot").textContent = eur(P.total + P.cash);
   $("gain").innerHTML = P.rows.length ? `<span class="${cls(Math.round(P.pnl))}">${sgn(P.pnl, eur)}${rp && rp.twr != null ? ` (${pct(rp.twr, 1)})` : ""}</span>${P.cash >= 1 ? ` <span class="muted">${eur(P.cash)} de liquidités</span>` : ""}` : `<span class="muted">Aucune ligne</span>`;
-  $("mapTabs").innerHTML = [["c", "Pays"], ["s", "Secteurs"], ["f", "Entreprises"], ["l", "Titres"], ["t", "Évolution"]].map(([k, l]) => `<button data-v="${k}" aria-pressed="${UI.view === k}">${l}</button>`).join("");
+  $("go").hidden = !P.rows.length && !S.set.add;
+  $("kpis").innerHTML = NOW ? [["États-Unis", s => pctAbs(usShare(s), 0), "Part des États-Unis dans tes actions"]].concat(KPI).map(([l, f, tip]) => `<div title="${tip}"><dt>${l}</dt><dd class="num">${f(NOW)}</dd></div>`).join("") : "";
+  $("mapTabs").innerHTML = [["c", "Pays"], ["s", "Secteurs"], ["f", "Entreprises"], ["t", "Évolution"]].map(([k, l]) => `<button data-v="${k}" aria-pressed="${UI.view === k}">${l}</button>`).join("");
   bindSeg("mapTabs", v => { UI.view = v; paint(); });
   const evo = UI.view === "t"; $("world").hidden = UI.view !== "c"; $("bars").hidden = evo; $("evo").hidden = !evo;
-  const sw = (c, l) => `<i style="background:${c}"></i>${l}`, two = NOW && o, seeNow = two ? UI.now : !o;
-  $("key").innerHTML = evo ? "" : two ? (UI.view === "c" ? segHTML("kSeg", [[1, sw(C_NOW, "Aujourd'hui")], [0, sw(C_OPT, "Proposé")]], UI.now ? 1 : 0, "Portefeuille affiché sur la carte") : `<span>${sw(C_NOW, "Aujourd'hui")}</span><span>${sw(C_OPT, "Proposé")}</span>`) : o ? `<span>${sw(C_OPT, "Proposé")}</span>` : "";
-  if ($("kSeg")) bindSeg("kSeg", v => { UI.now = v === "1"; paint(); });
   if (evo) return paintEvo(P, rp);
-  const {rows} = bars(NOW, o && o.st, UI.view, UI.view === "c" ? 10 : 12), max = Math.max(0.01, ...rows.map(r => Math.max(r.a, r.b || 0)));
-  if (UI.view === "c") paintMap(split(seeNow ? NOW : o.st, "c"), two && seeNow);
-  const d = UI.view === "f" ? 1 : 0, f = v => v > 0 && v < 0.005 && !d ? "<\u00a01\u00a0%" : v ? pctAbs(v, d) : "–", w = v => v ? Math.max(0.8, v / max * 100).toFixed(1) : 0;
+  const M = split(NOW, UI.view), d = UI.view === "f" ? 1 : 0, rows = topRows([M], UI.view === "c" ? 9 : 12, UI.view !== "f"), max = Math.max(0.01, ...rows.map(x => x.v[0]));
+  if (UI.view === "c") paintMap(M);
   $("bars").className = `br ${UI.view === "c" ? "c2" : ""}`;
-  $("bars").innerHTML = rows.map(r => `<div class="b"><span class="n" title="${esc(r.n)}">${esc(r.n)}</span><span class="t">${r.b == null ? `<i style="width:${w(r.a)}%;background:${C_OPT}"></i>` : `${NOW ? `<i style="width:${w(r.a)}%;background:${C_NOW}"></i>` : ""}<i style="width:${w(r.b)}%;background:${C_OPT}"></i>`}</span>
-    ${r.b != null && NOW ? `<span class="v o num">${f(r.a)}</span>` : ""}<span class="v num">${f(r.b == null ? r.a : r.b)}</span></div>`).join("") || `<p class="void">Aucune ligne</p>`;
+  $("bars").innerHTML = rows.map(x => `<div class="b"><span class="n" title="${esc(x.n)}">${esc(x.n)}</span><span class="t"><i style="width:${barW(x.v[0], max)}%"></i></span><span class="v num">${share(x.v[0], d)}</span></div>`).join("") || `<p class="void">Aucune ligne</p>`;
 }
 function paintEvo(P, rp) {
   if (!rp || rp.pts.length < 2) { killChart("rp"); $("evo").innerHTML = `<p class="void">Disponible après une semaine</p>`; return; }
   $("evo").innerHTML = `<canvas id="evoChart"></canvas>`;
   lineChart("rp", $("evoChart"), [
-    {label: "Valeur", data: rp.pts.map(p => ({x: p.x, y: p.v})), color: C_OPT},
+    {label: "Valeur", data: rp.pts.map(p => ({x: p.x, y: p.v})), color: C_ACC},
     {label: P.hasDep ? "Versé" : "Investi", data: rp.pts.map(p => ({x: p.x, y: p.dep})), color: C_NOW, dash: true, stepped: true}], {fmt: eur2, unit: " €"});
-}
-
-/* ---------- panneau de droite ---------- */
-function paintSide() {
-  $("sideTabs").innerHTML = [["prop", "Proposition"], ["lines", "Mes lignes"]].map(([k, l]) => `<button data-v="${k}" aria-pressed="${UI.tab === k}">${l}</button>`).join("");
-  bindSeg("sideTabs", v => { UI.tab = v; paintSide(); });
-  (UI.tab === "prop" ? sideProp : sideLines)($("side"));
-}
-function sideProp(el) {
-  const o = PROP, C = checks(S.set.prof), cell = (s, f) => s ? f(s) : "–", miss = o ? C.filter(c => !c.ok(o.st)) : [];
-  const mark = ok => `<span class="mk ${ok ? "y" : "n"}" title="${ok ? "Respecté" : "Pas respecté"}">${ok ? "✓" : "✕"}<span class="sr"> ${ok ? "respecté" : "pas respecté"}</span></span>`;
-  const Z = ["us", "eu", "jp", "em", "ot", "cash"].filter(z => z !== "ot" || [NOW, o && o.st].some(s => s && s.z.ot > 0.015)).map(z => [ZONES[z], s => pctAbs(s.z[z], 0)]);
-  const R = [["Volatilité", s => pctAbs(s.vol, 1), "Ampleur des variations sur un an"], ["Paris indépendants", s => num(s.bets, 1), "Lignes vraiment différentes les unes des autres"], ["Frais des ETF", s => terF(s.ter)]];
-  const plain = ([l, f, tip]) => `<tr><th ${tip ? `title="${tip}"` : ""}>${l}</th><td>${cell(NOW, f)}</td><td class="p">${cell(o && o.st, f)}</td><td></td></tr>`;
-  el.innerHTML = `<table class="cmp num"><thead><tr><th></th><th>Aujourd'hui</th><th class="p">Proposé</th><th>Réglage</th></tr></thead>
-    <tbody>${C.map(c => `<tr class="ck"><th title="${c.tip}">${esc(c.l)}</th><td>${cell(NOW, c.v)}</td><td class="p">${cell(o && o.st, c.v)}</td><td>${c.want}${o ? mark(c.ok(o.st)) : ""}</td></tr>`).join("")}</tbody>
-    <tbody>${Z.map(plain).join("")}</tbody><tbody>${R.map(plain).join("")}</tbody></table>
-    ${miss.length ? `<div class="miss"><span>${miss.length > 1 ? `${miss.length} réglages non atteints` : "1 réglage non atteint"}</span>${!S.set.sells && NOW ? `<button class="btn" id="allow">Autoriser les ventes</button>` : S.set.locks.length ? `<span class="muted">lignes verrouillées</span>` : S.set.add < 1000 && !NOW ? `<span class="muted">montant trop faible</span>` : ""}</div>` : ""}
-    <div id="ords">${ordersHTML(o)}</div>`;
-  el.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => openDrawer(b.dataset.open); });
-  if ($("allow")) $("allow").onclick = () => { S.set.sells = true; save(); paintSet(); refresh(); };
-  if ($("done")) $("done").onclick = () => openOrdersDialog({orders: PROP.orders, deposit: portfolio().hasDep ? S.set.add : 0});
-}
-function ordersHTML(o) {
-  if (!o) return "";
-  if (!o.orders.length) return `<h2>Ordres</h2><p class="void">Aucun ordre</p>`;
-  return `<h2>Ordres</h2><table class="ot num"><tbody>${o.orders.map(x => `<tr><td><span class="sd ${x.k === "V" ? "s" : ""}">${TXLAB[x.k]}</span></td><td class="nm"><button class="link" data-open="${x.a.id}">${esc(nick(x.a))}</button> <small>${esc(x.a.ticker)}</small></td><td>${num(x.n, x.n % 1 ? 2 : 0)} × ${nf(PX(x.a), 2)}</td><td>${eur(x.amt)}</td></tr>`).join("")}</tbody></table>
-    <div class="otf"><span>Courtage <b class="num">${eur2(o.fees)}</b></span><span>Reste <b class="num">${eur(o.left)}</b></span>${S.demo ? "" : `<button class="btn" id="done">Ordres passés</button>`}</div>`;
 }
 
 const lockSVG = on => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${on ? "M8 11V7a4 4 0 0 1 8 0v4" : "M8 11V7a4 4 0 0 1 7.5-2"}"/></svg>`;
 let _add = {id: null, q: "", p: ""};                            // ligne en cours de saisie
-function sideLines(el) {
+function paintLines(el) {
   const P = portfolio(), locks = new Set(S.set.locks);
   el.innerHTML = `${P.rows.length ? `<table class="lt num"><thead><tr><th>Titre</th><th>Parts</th><th>PRU</th><th>Valeur</th><th></th></tr></thead><tbody>${P.rows.map(r => { const nm = esc(nick(r.a)), on = locks.has(r.a.id); return `<tr class="ln">
       <td class="nm"><button class="link" data-open="${r.a.id}">${nm}</button><small>${esc(r.a.ticker)}</small></td>
       <td><input class="num" inputmode="decimal" data-q="${r.a.id}" value="${num(r.q, r.q % 1 ? 2 : 0)}" aria-label="Parts de ${nm}"></td>
       <td>${nf(r.pru, 2)}<small>${nf(r.px, 2)}</small></td><td>${eur(r.value)}<small class="${cls(Math.round(r.pnl))}">${sgn(r.pnl, eur)}</small></td>
-      <td class="ac"><button class="ic ${on ? "on" : ""}" data-lock="${r.a.id}" aria-pressed="${on}" aria-label="Ne pas vendre ${nm}" title="Ne pas vendre">${lockSVG(on)}</button><button class="ic" data-del="${r.a.id}" aria-label="Retirer ${nm}" title="Retirer">×</button></td></tr>`; }).join("")}</tbody></table>` : ""}
-    <h2>Ajouter</h2><div class="addf">${pickerHTML(_add.id ? BY.get(_add.id) : null, "Nom, code ou ISIN")}<input id="aQ" class="num" inputmode="decimal" placeholder="Parts" aria-label="Parts" value="${_add.q}"><input id="aP" class="num" inputmode="decimal" placeholder="Prix d'achat" aria-label="Prix d'achat" value="${_add.p}"><button class="btn primary" id="aOk">Ajouter</button></div>
+      <td class="ac"><button class="ic ${on ? "on" : ""}" data-lock="${r.a.id}" aria-pressed="${on}" aria-label="Ne pas vendre ${nm}" title="Ne jamais vendre">${lockSVG(on)}</button><button class="ic" data-del="${r.a.id}" aria-label="Retirer ${nm}" title="Retirer">×</button></td></tr>`; }).join("")}</tbody></table>` : ""}
+    <div class="addf">${pickerHTML(_add.id ? BY.get(_add.id) : null, "Nom, code ou ISIN")}<input id="aQ" class="num" inputmode="decimal" placeholder="Parts" aria-label="Parts" value="${_add.q}"><input id="aP" class="num" inputmode="decimal" placeholder="Prix d'achat" aria-label="Prix d'achat" value="${_add.p}"><button class="btn primary" id="aOk">Ajouter</button></div>
     <div class="links"><button class="link" id="jr">Historique</button><button class="link" id="tx">Versement ou vente</button><button class="link" id="ex">Exporter</button><button class="link" id="im">Importer</button>${S.demo || P.rows.length ? "" : `<button class="link" id="dm">Exemple</button>`}</div>`;
   bindPicker(el.querySelector(".pick"), a => { _add.id = a.id; if (!numOf($("aP").value)) $("aP").value = _add.p = num(PX(a), 2); $("aQ").focus(); });
   $("aQ").oninput = e => { _add.q = e.target.value; }; $("aP").oninput = e => { _add.p = e.target.value; };
@@ -343,7 +277,7 @@ function openOrdersDialog(o) {
     if (bad) return toast("Vérifie les quantités et les prix");
     // les ventes d'abord, pour que les liquidités suivent
     add.sort((x, y) => (x.k === "D" ? 0 : x.k === "V" ? 1 : 2) - (y.k === "D" ? 0 : y.k === "V" ? 1 : 2));
-    S.tx.push(...add); S.set.add = 0; S.started = true; save(); closeAll(); RENDER[MODE](); toast("Enregistré");
+    S.tx.push(...add); S.set.add = 0; S.started = true; save(); closeAll(); setMode("pf"); toast("Enregistré");
   };
   show("dialog");
 }

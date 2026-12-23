@@ -32,8 +32,8 @@ A.forEach(a => {
 });
 
 /* Couleurs des séries (palette validée pour fond sombre et daltonisme, ordre fixe) */
-const SER = ["#4c8dff", "#e8a33d", "#3fb68b", "#d66bb0", "#9a7bff", "#e5646e", "#5bc0d0", "#b5bcc6"];
-const GREY = "#7a828d";
+const SER = ["#1f55e0", "#d9822b", "#12805c", "#b83280", "#6b46c1", "#c93a3a", "#0f8a9d", "#5f6875"];
+const GREY = "#97a1af";
 
 /* ---------- formats ---------- */
 const nf = (v, d) => v.toLocaleString("fr-FR", {minimumFractionDigits: d, maximumFractionDigits: d});
@@ -78,14 +78,14 @@ const DEFAULTS = () => ({
   v: 2, favs: [], tx: [],
   target: [],                                                   // ma cible : [{id, w}] (w en %)
   sc: {list: [{name: "Scénario 1", lines: [], init: false}], active: 0},
-  set: {rf: null, add: 500, sells: false, crit: CRIT0(),
+  set: {rf: null, add: 500, crit: CRIT0(),
     locks: [], prof: {}}
 });
 /* complète un état lu (navigateur ou fichier importé) avec les réglages apparus depuis */
 function normalize(s) {
   const def = DEFAULTS();
   s.set = Object.assign(def.set, s.set || {});
-  s.set.prof = Object.assign({dd: 0.25, us: 0.3, conv: []}, s.set.prof || {});
+  s.set.prof = Object.assign({dd: 0.3, us: 0.3, conv: []}, s.set.prof || {});
   s.set.prof.conv = (s.set.prof.conv || []).filter(c => c && c.id && c.w > 0);
   s.set.locks = s.set.locks || [];
   s.set.crit = Object.assign(CRIT0(), s.set.crit || {});
@@ -259,14 +259,14 @@ function loadHist(a) {
    Éléments d'interface partagés
    ========================================================================== */
 const charts = {};
-Chart.defaults.color = "#98a0ab";
-Chart.defaults.borderColor = "#23282f";
+Chart.defaults.color = "#5f6875";
+Chart.defaults.borderColor = "#e7eaee";
 Chart.defaults.font.family = "Hanken Grotesk, system-ui, sans-serif";
 Chart.defaults.font.size = 12;
 Chart.defaults.plugins.legend.labels.boxWidth = 10;
 Chart.defaults.plugins.legend.labels.boxHeight = 10;
-Chart.defaults.plugins.tooltip.backgroundColor = "#0a0c0f";
-Chart.defaults.plugins.tooltip.borderColor = "#323841";
+Chart.defaults.plugins.tooltip.backgroundColor = "#14181f";
+Chart.defaults.plugins.tooltip.borderColor = "#14181f";
 Chart.defaults.plugins.tooltip.borderWidth = 1;
 
 function killChart(key) { if (charts[key]) { charts[key].destroy(); delete charts[key]; } }
@@ -314,7 +314,7 @@ function barsHTML(rows, max) {
     <div class="track"><div class="fill" style="width:${Math.max(1, w / max * 100)}%"></div></div><div class="v num">${pctAbs(w)}</div></div>`).join("")
     || '<div class="muted">Non disponible</div>'}</div>`;
 }
-function corrColor(c) { if (c == null) return "transparent"; const x = Math.max(0, Math.min(1, (c - 0.3) / 0.7)); return `rgba(76,141,255,${(0.08 + 0.6 * x).toFixed(2)})`; }
+function corrColor(c) { if (c == null) return "transparent"; const x = Math.max(0, Math.min(1, (c - 0.3) / 0.7)); return `rgba(31,85,224,${(0.08 + 0.6 * x).toFixed(2)})`; }
 function corrTable(list) {
   return `<div style="overflow:auto"><table class="corr"><tr><th></th>${list.map(a => `<th title="${esc(a.name)}">${esc(a.ticker || short(a.name).slice(0, 8))}</th>`).join("")}</tr>
     ${list.map((a, i) => `<tr><th class="rh" title="${esc(a.name)}">${esc(short(a.name)).slice(0, 24)} <span class="muted">${esc(a.ticker || "")}</span></th>${list.map((b, j) => {
@@ -370,7 +370,7 @@ function setMode(m) {
   MODE = m;
   document.body.className = "m-" + m;
   document.querySelectorAll("#modes .mode").forEach(b => b.classList.toggle("on", b.dataset.m === m));
-  ["explore", "pf", "met"].forEach(x => { $(x).hidden = x !== m; });
+  ["pf", "am", "explore", "met"].forEach(x => { $(x).hidden = x !== m; });
   RENDER[m] && RENDER[m]();
   window.scrollTo(0, 0);
 }

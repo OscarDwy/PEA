@@ -4,7 +4,7 @@
    ========================================================================== */
 
 /* ---------- zones ---------- */
-const ZONES = {us: "États-Unis", eu: "Europe", em: "Émergents", jp: "Japon", ot: "Autres pays", cash: "Monétaire"};
+const ZONES = {us: "États-Unis", eu: "Europe", em: "Émergents", jp: "Japon", ot: "Autres pays", cash: "Fonds monétaire"};
 const ZK = Object.keys(ZONES), ACT = ["us", "eu", "jp", "em"];      // ACT : les zones que le site répartit
 const COUNTRY_ZONE = (() => {
   const m = {"États-Unis": "us", "Japon": "jp", "Monétaire": "cash"};
@@ -101,8 +101,7 @@ function measure(values) {
   const items = [...values.entries()].map(([id, v]) => [BY.get(id), v]).filter(([a, v]) => a && v > 0.5);
   if (!items.length) return null;
   const tot = items.reduce((s, x) => s + x[1], 0), r = replay(items), vol = sdOf(r);
-  const lin = items.reduce((s, [a, v]) => s + v / tot * sdOf(fill(a)), 0);
-  const out = {items, tot, z: zonesOf(items), vol, bets: vol > 1e-4 ? Math.pow(lin / vol, 2) : null, ter: items.reduce((s, [a, v]) => s + v / tot * (a.ter || 0), 0), drops: {}};
+  const out = {items, tot, z: zonesOf(items), vol, ter: items.reduce((s, [a, v]) => s + v / tot * (a.ter || 0), 0), drops: {}};
   CRISES.forEach(c => { out.drops[c.id] = drop(r, c); });
   out.worst = Math.min(0, ...Object.values(out.drops));
   return out;
@@ -145,9 +144,9 @@ const usShare = st => st.z.cash < 0.999 ? st.z.us / (1 - st.z.cash) : 0;      //
    On cherche les montants qui s'approchent le plus des zones visées, en regardant à travers chaque
    titre détenu. Vendre a un petit coût dans le calcul : on ne vend que si ça change vraiment quelque chose. */
 function solve(target, ctx) {
-  const {held, V, sells, locks, conv} = ctx, ids = new Set(held.keys()), list = [];
+  const {held, V, locks, conv} = ctx, ids = new Set(held.keys()), list = [];
   const add = (a, o) => { if (!a) return; let x = list.find(y => y.a.id === a.id); if (!x) { x = {a, h: held.has(a.id) ? held.get(a.id).value / V : 0, lo: 0, hi: 0}; list.push(x); } Object.assign(x, o(x)); };
-  held.forEach(h => add(h.a, x => ({lo: sells && !locks.has(h.a.id) ? 0 : x.h, hi: x.h})));
+  held.forEach(h => add(h.a, x => ({lo: locks.has(h.a.id) ? x.h : 0, hi: x.h})));
   ACT.concat("cash").forEach(z => { if (target[z] > 1e-6) add(refOf(z, ids), () => ({hi: 1})); });
   conv.forEach(c => add(BY.get(c.id), x => ({lo: Math.max(x.lo, c.w), hi: Math.max(x.h, c.w)})));
   let sLo = list.reduce((s, x) => s + x.lo, 0);
@@ -213,34 +212,36 @@ function toOrders(goal, ctx) {
   return {orders, after, fees: orders.reduce((s, o) => s + o.fee, 0), left: Math.max(0, cash - spent)};
 }
 
-/* la proposition pour un portefeuille et des réglages, avec ce qui est respecté ou non */
+/* la proposition : elle respecte les réglages, ou elle dit ce qui l'en empêche */
 function propose(P, set) {
   const held = new Map(P.rows.map(r => [r.a.id, r])), budget = Math.max(0, +set.add || 0), V = P.total + budget, p = set.prof;
   if (!(V > 0)) return null;
-  const conv = p.conv.filter(c => BY.get(c.id) && PX(BY.get(c.id)));
-  const ctx = {held, V, budget, sells: !!set.sells, locks: new Set(set.locks), conv}, w = withUS(p.us);
+  const locks = new Set(set.locks.filter(id => held.has(id))), conv = p.conv.filter(c => BY.get(c.id) && PX(BY.get(c.id)));
+  const ctx = {held, V, budget, locks, conv}, w = withUS(p.us);
   let e = equityShare(w, p.dd), r, st;
   for (let k = 0; k < 6; k++) {                                 // tant que la perte dépasse la limite, un peu plus de monétaire
     r = toOrders(solve(aim(w, e), ctx), ctx); st = measure(r.after);
-    if (!st || !ctx.sells || -st.worst <= p.dd + 0.003) break;
+    if (!st || -st.worst <= p.dd + 0.003) break;
     e *= 0.99 * p.dd / -st.worst;
   }
-  return st ? Object.assign(r, {st}) : null;
-}
-/* un réglage, sa valeur dans un portefeuille, et s'il est respecté */
-function checks(prof) {
-  const near = (a, b) => Math.abs(a - b) <= 0.04;
-  return [
-    {l: "Perte en krach", tip: "Pire résultat entre mars 2020 et l'année 2022, avec ces poids", v: s => pct(s.worst, 0), want: `${nf(-prof.dd * 100, 0)}\u00a0% max`, ok: s => -s.worst <= prof.dd + 0.012},
-    {l: "États-Unis / actions", tip: "Part des États-Unis dans les actions, hors monétaire", v: s => pctAbs(usShare(s), 0), want: pctAbs(prof.us, 0), ok: s => near(usShare(s), prof.us)}
-  ].concat(prof.conv.map(c => { const a = BY.get(c.id), g = s => s.items.filter(x => x[0].id === c.id).reduce((t, x) => t + x[1] / s.tot, 0);
-    return a && {l: nick(a), tip: "Conviction", v: s => pctAbs(g(s), 0), want: pctAbs(c.w, 0), ok: s => g(s) >= c.w - 0.04}; }).filter(Boolean));
+  if (!st) return {small: true};
+  const part = id => st.items.filter(x => x[0].id === id).reduce((t, x) => t + x[1] / st.tot, 0);
+  const ok = -st.worst <= p.dd + 0.012 && Math.abs(usShare(st) - p.us) <= 0.04 && conv.every(c => part(c.id) >= c.w - 0.04);
+  if (!ok && locks.size) return {locked: [...locks]};
+  if (!ok && V < 2000) return {small: true};
+  // sans rien vendre : ce qu'il faudrait investir pour diluer les lignes actuelles
+  let need = null;
+  if (r.orders.some(o => o.k === "V")) {
+    const z = zonesOf(P.rows.map(x => [x.a, x.value])), t = aim(w, e), all = Math.max(...ACT.map(k => z[k] * P.total < 1 ? 0 : t[k] > 0 ? z[k] * P.total / t[k] : Infinity));
+    if (isFinite(all)) need = Math.max(0, all - P.total);
+  }
+  return Object.assign(r, {st, need});
 }
 
 /* nom court d'un titre : l'indice suivi plutôt que le nom commercial (le code le suit toujours à l'écran) */
 function nick(a) {
   if (a.k === "act") return a.name;
-  if (isCash(a)) return "Monétaire euro";
+  if (isCash(a)) return "Fonds monétaire";
   let n = short(a.name).replace(/^PEA /, "").replace(/\s(UCITS ETF|Acc|Dist|Capi|S)\b/g, "").replace(/\sEUR\b/, "");
   const m = n.match(/^(.*?)\s*\((.+?)\)\s*(.*)$/); if (m) n = `${/msci|s&p|stoxx/i.test(m[2]) ? "" : m[1] + " "}${m[2]} ${m[3]}`;
   return n.replace(/\s+/g, " ").trim();
