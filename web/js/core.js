@@ -79,14 +79,14 @@ const DEFAULTS = () => ({
   target: [],                                                   // ma cible : [{id, w}] (w en %)
   sc: {list: [{name: "Scénario 1", lines: [], init: false}], active: 0},
   set: {rf: null, add: 500, sells: false, crit: CRIT0(),
-    locks: [], prof: {dd: 0.3, h: 3, us: 0.4, conv: []}}
+    locks: [], prof: {}}
 });
 /* complète un état lu (navigateur ou fichier importé) avec les réglages apparus depuis */
 function normalize(s) {
   const def = DEFAULTS();
   s.set = Object.assign(def.set, s.set || {});
-  s.set.prof = Object.assign({dd: 0.3, h: 3, us: 0.4, conv: []}, s.set.prof || {});
-  s.set.prof.h = Math.max(0, Math.min(3, s.set.prof.h | 0)); s.set.prof.conv = (s.set.prof.conv || []).filter(c => c && c.id && c.w > 0);
+  s.set.prof = Object.assign({dd: 0.25, us: 0.3, conv: []}, s.set.prof || {});
+  s.set.prof.conv = (s.set.prof.conv || []).filter(c => c && c.id && c.w > 0);
   s.set.locks = s.set.locks || [];
   s.set.crit = Object.assign(CRIT0(), s.set.crit || {});
   s.set.crit.rules = (s.set.crit.rules || []).filter(r => r && r.n && (r.f === "countries" || r.f === "sectors"));

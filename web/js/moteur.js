@@ -131,21 +131,15 @@ function withUS(us) {
   return w;
 }
 
-/* ---------- profil de la personne ---------- */
-const HORIZONS = [["< 3 ans", 0.25], ["3-5 ans", 0.5], ["5-8 ans", 0.75], ["> 8 ans", 1]];   // et part maximale d'actions
-/* options : répartition visée (part de chaque zone, monétaire compris) */
-function targets(prof) {
-  const free = equalRisk(ZKEYS), cap = Math.min(1, Math.max(0, prof.us));
-  const bal = free.us > cap ? withUS(cap) : free, hot = withUS(Math.max(bal.us || 0, cap));
-  const loss = w => { const m = measure(new Map(ZKEYS.filter(z => w[z] > 0).map(z => [refOf(z).id, w[z] * 1000]))); return m ? -m.worst : 0.35; };
-  const hcap = HORIZONS[prof.h][1], share = d => Math.min(1, hcap, d / loss(bal));
-  const mk = (w, e) => { const t = {ot: 0, cash: 1 - e}; ACT.forEach(z => { t[z] = (w[z] || 0) * e; }); return t; };
-  return [
-    {id: "safe", name: "Prudent", t: mk(bal, share(prof.dd * 2 / 3))},       // la même répartition, avec plus de monétaire
-    {id: "bal", name: "Équilibré", t: mk(bal, share(prof.dd))},              // même risque par zone, dans les limites choisies
-    {id: "hot", name: "Dynamique", t: mk(hot, hcap)}                         // le maximum d'États-Unis, le moins de monétaire
-  ];
+/* ---------- répartition visée ----------
+   Les réglages fixent la part des États-Unis dans les actions ; les autres zones se partagent le reste
+   à risque égal ; le monétaire prend ce qu'il faut pour rester sous la perte max. */
+const aim = (w, e) => { const t = {ot: 0, cash: 1 - e}; ACT.forEach(z => { t[z] = (w[z] || 0) * e; }); return t; };
+function equityShare(w, dd) {
+  const m = measure(new Map(ZKEYS.filter(z => w[z] > 0).map(z => [refOf(z).id, w[z] * 1000])));
+  return Math.min(1, dd / (m && m.worst < 0 ? -m.worst : 0.35));
 }
+const usShare = st => st.z.cash < 0.999 ? st.z.us / (1 - st.z.cash) : 0;      // part des États-Unis dans les actions
 
 /* ---------- de la répartition visée aux ordres ----------
    On cherche les montants qui s'approchent le plus des zones visées, en regardant à travers chaque
@@ -160,7 +154,7 @@ function solve(target, ctx) {
   if (sLo > 1) list.forEach(x => { x.lo /= sLo; });
   const sHi = list.reduce((s, x) => s + x.hi, 0);
   if (sHi < 1) list.forEach(x => { x.hi = 1; });
-  const n = list.length, E = list.map(x => ZK.map(z => zoneMix(x.a)[z])), q = ZK.map(z => z === "ot" ? 0.3 : 1), T0 = ZK.map(z => target[z] || 0);
+  const n = list.length, E = list.map(x => ZK.map(z => zoneMix(x.a)[z])), q = ZK.map(z => ({ot: 0.3, us: 6, cash: 3})[z] || 1), T0 = ZK.map(z => target[z] || 0);
   const lo = Float64Array.from(list.map(x => x.lo)), hi = Float64Array.from(list.map(x => x.hi)), C = 0.02;
   const L = 2 * E.reduce((s, e) => s + e.reduce((p, v, k) => p + q[k] * v * v, 0), 0) + 1e-9;
   let w = project(Float64Array.from(list.map(x => x.h)), lo, hi), y = Float64Array.from(w), t = 1;
@@ -219,16 +213,28 @@ function toOrders(goal, ctx) {
   return {orders, after, fees: orders.reduce((s, o) => s + o.fee, 0), left: Math.max(0, cash - spent)};
 }
 
-/* les trois options pour un portefeuille et un profil */
-function options(P, set) {
-  const held = new Map(P.rows.map(r => [r.a.id, r])), budget = Math.max(0, +set.add || 0), V = P.total + budget;
-  if (!(V > 0)) return [];
-  const conv = (set.prof.conv || []).filter(c => BY.get(c.id) && PX(BY.get(c.id)) && c.w > 0);
-  const ctx = {held, V, budget, sells: !!set.sells, locks: new Set(set.locks || []), conv};
-  return targets(set.prof).map(o => {
-    const r = toOrders(solve(o.t, ctx), ctx);
-    return Object.assign(o, r, {st: measure(r.after), sells: ctx.sells});
-  });
+/* la proposition pour un portefeuille et des réglages, avec ce qui est respecté ou non */
+function propose(P, set) {
+  const held = new Map(P.rows.map(r => [r.a.id, r])), budget = Math.max(0, +set.add || 0), V = P.total + budget, p = set.prof;
+  if (!(V > 0)) return null;
+  const conv = p.conv.filter(c => BY.get(c.id) && PX(BY.get(c.id)));
+  const ctx = {held, V, budget, sells: !!set.sells, locks: new Set(set.locks), conv}, w = withUS(p.us);
+  let e = equityShare(w, p.dd), r, st;
+  for (let k = 0; k < 6; k++) {                                 // tant que la perte dépasse la limite, un peu plus de monétaire
+    r = toOrders(solve(aim(w, e), ctx), ctx); st = measure(r.after);
+    if (!st || !ctx.sells || -st.worst <= p.dd + 0.003) break;
+    e *= 0.99 * p.dd / -st.worst;
+  }
+  return st ? Object.assign(r, {st}) : null;
+}
+/* un réglage, sa valeur dans un portefeuille, et s'il est respecté */
+function checks(prof) {
+  const near = (a, b) => Math.abs(a - b) <= 0.04;
+  return [
+    {l: "Perte en krach", tip: "Pire résultat entre mars 2020 et l'année 2022, avec ces poids", v: s => pct(s.worst, 0), want: `${nf(-prof.dd * 100, 0)}\u00a0% max`, ok: s => -s.worst <= prof.dd + 0.012},
+    {l: "États-Unis / actions", tip: "Part des États-Unis dans les actions, hors monétaire", v: s => pctAbs(usShare(s), 0), want: pctAbs(prof.us, 0), ok: s => near(usShare(s), prof.us)}
+  ].concat(prof.conv.map(c => { const a = BY.get(c.id), g = s => s.items.filter(x => x[0].id === c.id).reduce((t, x) => t + x[1] / s.tot, 0);
+    return a && {l: nick(a), tip: "Conviction", v: s => pctAbs(g(s), 0), want: pctAbs(c.w, 0), ok: s => g(s) >= c.w - 0.04}; }).filter(Boolean));
 }
 
 /* nom court d'un titre : l'indice suivi plutôt que le nom commercial (le code le suit toujours à l'écran) */

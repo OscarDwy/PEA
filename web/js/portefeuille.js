@@ -4,8 +4,8 @@
    ========================================================================== */
 
 const TXLAB = {A: "Achat", V: "Vente", D: "Versement"};
-const UI = {view: "c", tab: "opt", opt: "bal"};                 // vue de la répartition, onglet de droite, colonne choisie
-let NOW = null, OPTS = [];                                      // mesures d'aujourd'hui et des trois options
+const UI = {view: "c", tab: "prop", now: false};                // vue de la répartition, onglet de droite, carte d'aujourd'hui ou proposée
+let NOW = null, PROP = null;                                    // mesures d'aujourd'hui, proposition
 const C_NOW = "#7a828d", C_OPT = "#4c8dff";
 
 /* Valeur du portefeuille semaine après semaine, à partir du journal */
@@ -47,7 +47,7 @@ function loadDemo() {
     const k = t0 - a.w0, px = k >= 0 ? PX(a) * a.w[k] / a.w[a.w.length - 1] : PX(a);
     S.tx.push({u: uid(), k: "A", d: d0, id, q: Math.max(1, Math.round(amt / px)), p: +px.toFixed(3), f: 0});
   });
-  S.demo = true; S.set.add = 3000; save();
+  S.demo = true; S.set.add = 3000; S.set.sells = true; save();
 }
 
 /* ---------- répartition : poids par pays, secteur, entreprise ou titre ---------- */
@@ -71,15 +71,15 @@ function bars(now, sel, view, max) {
   if (names.length > max) names = names.sort((x, y) => top(y) - top(x)).slice(0, max - (view === "f" ? 0 : 1)).sort((x, y) => ((B0 || A0).get(y) || 0) - ((B0 || A0).get(x) || 0));
   const rows = names.map(n => ({n, a: A0.get(n) || 0, b: B0 ? B0.get(n) || 0 : null})), rest = (M, k) => (M ? [...M.values()].reduce((s, x) => s + x, 0) : 0) - rows.reduce((s, r) => s + (r[k] || 0), 0);
   if (view !== "f") { const a = rest(A0, "a"), b = B0 ? rest(B0, "b") : null; if (Math.max(a, b || 0) > 0.004) rows.push({n: "Autres", a, b}); }
-  return {rows, all: B0 || A0};
+  return {rows};
 }
-const mix = t => { const a = [38, 43, 50], b = [76, 141, 255]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join()})`; };
-function paintMap(M) {
+const mix = (t, grey) => { const a = [38, 43, 50], b = grey ? [200, 206, 214] : [76, 141, 255]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join()})`; };
+function paintMap(M, grey) {
   const el = $("world");
   if (!el.firstChild) el.innerHTML = `<svg viewBox="0 0 1000 ${MONDE.h - 26}" role="img" aria-label="Carte du monde"><path d="${MONDE.autres}"/>${Object.entries(MONDE.pays).map(([n, d]) => `<path data-n="${n}" d="${d}"><title></title></path>`).join("")}</svg>`;
   el.querySelectorAll("[data-n]").forEach(p => {
     const v = M.get(p.dataset.n) || 0;
-    p.style.fill = v < 0.002 ? "" : mix(0.18 + 0.82 * Math.min(1, Math.sqrt(v / 0.5))); p.firstChild.textContent = `${p.dataset.n} ${pctAbs(v, 1)}`;
+    p.style.fill = v < 0.002 ? "" : mix(0.18 + 0.82 * Math.min(1, Math.sqrt(v / 0.5)), grey); p.firstChild.textContent = `${p.dataset.n} ${pctAbs(v, 1)}`;
   });
 }
 
@@ -93,11 +93,11 @@ function renderPf() {
     <div class="board">
       <section class="box"><div class="boxh"><div class="seg2" id="mapTabs"></div><div class="key" id="key"></div></div>
         <div id="world"></div><div id="bars"></div><div class="evo" id="evo" hidden></div></section>
-      <section class="box"><div class="boxh"><div class="seg2" id="sideTabs"></div><div id="sideAct"></div></div><div id="side"></div></section>
+      <section class="box"><div class="boxh"><div class="seg2" id="sideTabs"></div></div><div id="side"></div></section>
     </div>
     <p class="small">Simulateur, pas un conseil en investissement. Données gardées dans ton navigateur.</p>
   </div>`;
-  if ($("mine")) $("mine").onclick = () => { S.tx = []; S.demo = false; S.started = true; S.set.locks = []; UI.tab = "lines"; save(); renderPf(); const i = document.querySelector("#side .pick input"); if (i) i.focus(); };
+  if ($("mine")) $("mine").onclick = () => { S.tx = []; S.demo = false; S.started = true; S.set.locks = []; S.set.sells = false; UI.tab = "lines"; save(); renderPf(); const i = document.querySelector("#side .pick input"); if (i) i.focus(); };
   paintSet(); refresh();
 }
 RENDER.pf = renderPf;
@@ -106,7 +106,7 @@ RENDER.pf = renderPf;
 function refresh() {
   const P = portfolio();
   NOW = measure(new Map(P.rows.map(r => [r.a.id, r.value])));
-  OPTS = options(P, S.set);
+  PROP = propose(P, S.set);
   paint(); paintSide();
 }
 const segHTML = (id, items, cur, lab) => `<div class="seg2" id="${id}" role="group" aria-label="${lab}">${items.map(([v, l]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}">${l}</button>`).join("")}</div>`;
@@ -118,15 +118,14 @@ function paintSet() {
   const p = S.set.prof, near = (v, l) => l.reduce((b, x) => Math.abs(x - v * 100) < Math.abs(b - v * 100) ? x : b);
   const f = (l, h) => `<div class="f"><span>${l}</span>${h}</div>`;
   $("setbar").innerHTML = f("À investir", `<label class="money"><input id="budget" inputmode="numeric" class="num" aria-label="Montant à investir" value="${S.set.add ? nf(S.set.add, 0) : ""}" placeholder="0">€</label>`)
-    + f("Perte max", segHTML("sDD", [10, 20, 30, 40, 50].map(v => [v, `-${v}\u00a0%`]), near(p.dd, [10, 20, 30, 40, 50]), "Perte maximale acceptée"))
-    + f("États-Unis max", segHTML("sUS", [0, 20, 30, 40, 60].map(v => [v, `${v}\u00a0%`]), near(p.us, [0, 20, 30, 40, 60]), "Part maximale des États-Unis"))
-    + f("Horizon", segHTML("sH", HORIZONS.map((h, i) => [i, h[0]]), p.h, "Horizon"))
+    + f("Perte max en krach", segHTML("sDD", [10, 15, 20, 25, 30].map(v => [v, `-${v}\u00a0%`]), near(p.dd, [10, 15, 20, 25, 30]), "Perte maximale acceptée"))
+    + f("États-Unis, part des actions", segHTML("sUS", [0, 20, 30, 40, 60].map(v => [v, `${v}\u00a0%`]), near(p.us, [0, 20, 30, 40, 60]), "Part des États-Unis dans les actions"))
     + f("Ventes", segHTML("sV", [[0, "Non"], [1, "Oui"]], S.set.sells ? 1 : 0, "Ventes autorisées"))
     + f("Convictions", `<button class="money as" id="convs">${p.conv.length ? p.conv.map(c => BY.get(c.id)).filter(Boolean).map(a => esc(nick(a))).join(", ") : "Ajouter"}</button>`);
   const up = g => { g(); save(); paintSet(); refresh(); }, b = $("budget");
   b.onchange = () => up(() => { S.set.add = Math.round(numOf(b.value)); }); b.onkeydown = e => { if (e.key === "Enter") b.blur(); };
   bindSeg("sDD", v => up(() => { p.dd = v / 100; })); bindSeg("sUS", v => up(() => { p.us = v / 100; }));
-  bindSeg("sH", v => up(() => { p.h = +v; })); bindSeg("sV", v => up(() => { S.set.sells = v === "1"; }));
+  bindSeg("sV", v => up(() => { S.set.sells = v === "1"; }));
   $("convs").onclick = openConv;
 }
 function addConv(id) {
@@ -137,7 +136,7 @@ function addConv(id) {
 function openConv() {
   const dlg = $("dialog"), c = S.set.prof.conv;
   const draw = () => {
-    dlg.innerHTML = `<h2>Convictions</h2><p class="sub">Titres imposés dans les trois options, 3 maximum</p>
+    dlg.innerHTML = `<h2>Convictions</h2><p class="sub">Titres à avoir dans la proposition, 3 maximum</p>
       ${c.map((x, i) => { const a = BY.get(x.id); return a ? `<div class="conv"><span>${esc(nick(a))} <small>${esc(a.ticker)}</small></span>${segHTML("cw" + i, [5, 10, 15, 20].map(w => [w, w + "\u00a0%"]), Math.round(x.w * 100), "Poids")}<button class="ic" data-cx="${i}" aria-label="Retirer">×</button></div>` : ""; }).join("")}
       ${c.length < 3 ? pickerHTML(null, "Action ou ETF") : ""}<div class="foot"><button class="btn primary" id="cOk">Fermer</button></div>`;
     c.forEach((x, i) => { if ($("cw" + i)) bindSeg("cw" + i, v => { x.w = v / 100; save(); draw(); }); });
@@ -149,18 +148,20 @@ function openConv() {
 }
 
 /* ---------- valeur et répartition ---------- */
-const selected = () => { const o = OPTS.find(x => x.id === UI.opt); return o && o.st && o.orders.length ? o : null; };
+const proposal = () => PROP && PROP.orders.length ? PROP : null;
 function paint() {
-  const P = portfolio(), o = selected(), rp = realPerf(P);
+  const P = portfolio(), o = proposal(), rp = realPerf(P);
   $("tot").textContent = eur(P.total + P.cash);
   $("gain").innerHTML = P.rows.length ? `<span class="${cls(Math.round(P.pnl))}">${sgn(P.pnl, eur)}${rp && rp.twr != null ? ` (${pct(rp.twr, 1)})` : ""}</span>${P.cash >= 1 ? ` <span class="muted">${eur(P.cash)} de liquidités</span>` : ""}` : `<span class="muted">Aucune ligne</span>`;
   $("mapTabs").innerHTML = [["c", "Pays"], ["s", "Secteurs"], ["f", "Entreprises"], ["l", "Titres"], ["t", "Évolution"]].map(([k, l]) => `<button data-v="${k}" aria-pressed="${UI.view === k}">${l}</button>`).join("");
   bindSeg("mapTabs", v => { UI.view = v; paint(); });
   const evo = UI.view === "t"; $("world").hidden = UI.view !== "c"; $("bars").hidden = evo; $("evo").hidden = !evo;
-  $("key").innerHTML = evo ? "" : (NOW ? `<span><i style="background:${o ? C_NOW : C_OPT}"></i>Aujourd'hui</span>` : "") + (o ? `<span><i style="background:${C_OPT}"></i>${o.name}</span>` : "");
+  const sw = (c, l) => `<i style="background:${c}"></i>${l}`, two = NOW && o, seeNow = two ? UI.now : !o;
+  $("key").innerHTML = evo ? "" : two ? (UI.view === "c" ? segHTML("kSeg", [[1, sw(C_NOW, "Aujourd'hui")], [0, sw(C_OPT, "Proposé")]], UI.now ? 1 : 0, "Portefeuille affiché sur la carte") : `<span>${sw(C_NOW, "Aujourd'hui")}</span><span>${sw(C_OPT, "Proposé")}</span>`) : o ? `<span>${sw(C_OPT, "Proposé")}</span>` : "";
+  if ($("kSeg")) bindSeg("kSeg", v => { UI.now = v === "1"; paint(); });
   if (evo) return paintEvo(P, rp);
-  const {rows, all} = bars(NOW, o && o.st, UI.view, UI.view === "c" ? 10 : 12), max = Math.max(0.01, ...rows.map(r => Math.max(r.a, r.b || 0)));
-  if (UI.view === "c") paintMap(all);
+  const {rows} = bars(NOW, o && o.st, UI.view, UI.view === "c" ? 10 : 12), max = Math.max(0.01, ...rows.map(r => Math.max(r.a, r.b || 0)));
+  if (UI.view === "c") paintMap(split(seeNow ? NOW : o.st, "c"), two && seeNow);
   const d = UI.view === "f" ? 1 : 0, f = v => v > 0 && v < 0.005 && !d ? "<\u00a01\u00a0%" : v ? pctAbs(v, d) : "–", w = v => v ? Math.max(0.8, v / max * 100).toFixed(1) : 0;
   $("bars").className = `br ${UI.view === "c" ? "c2" : ""}`;
   $("bars").innerHTML = rows.map(r => `<div class="b"><span class="n" title="${esc(r.n)}">${esc(r.n)}</span><span class="t">${r.b == null ? `<i style="width:${w(r.a)}%;background:${C_OPT}"></i>` : `${NOW ? `<i style="width:${w(r.a)}%;background:${C_NOW}"></i>` : ""}<i style="width:${w(r.b)}%;background:${C_OPT}"></i>`}</span>
@@ -176,23 +177,24 @@ function paintEvo(P, rp) {
 
 /* ---------- panneau de droite ---------- */
 function paintSide() {
-  $("sideTabs").innerHTML = [["opt", "Options"], ["lines", "Mes lignes"]].map(([k, l]) => `<button data-v="${k}" aria-pressed="${UI.tab === k}">${l}</button>`).join("");
+  $("sideTabs").innerHTML = [["prop", "Proposition"], ["lines", "Mes lignes"]].map(([k, l]) => `<button data-v="${k}" aria-pressed="${UI.tab === k}">${l}</button>`).join("");
   bindSeg("sideTabs", v => { UI.tab = v; paintSide(); });
-  $("sideAct").innerHTML = "";
-  (UI.tab === "opt" ? sideOpt : sideLines)($("side"));
+  (UI.tab === "prop" ? sideProp : sideLines)($("side"));
 }
-function sideOpt(el) {
-  const p = S.set.prof, cols = [["now", "Aujourd'hui", NOW, null]].concat(OPTS.map(o => [o.id, o.name, o.st, o])), cur = UI.opt === "now" ? "now" : OPTS.some(o => o.id === UI.opt) ? UI.opt : "now";
-  const bad = (t, c) => c ? `<b class="bad" title="Au-delà de ta limite">${t}<span class="sr"> (au-delà de ta limite)</span></b>` : t;
-  const R = [["États-Unis", (s, o) => bad(pctAbs(s.z.us, 0), s.z.us > p.us + 0.03)], ["Europe", s => pctAbs(s.z.eu, 0)], ["Japon", s => pctAbs(s.z.jp, 0)], ["Émergents", s => pctAbs(s.z.em, 0)],
-    ["Monétaire", s => pctAbs(s.z.cash, 0)], ["Volatilité", s => pctAbs(s.vol, 1), "Ampleur des variations sur un an", 1], ["Krach 2020", s => bad(pct(s.drops.d20, 0), -s.drops.d20 > p.dd + 0.02), "Baisse avec ces poids"],
-    ["Année 2022", s => bad(pct(s.drops.d22, 0), -s.drops.d22 > p.dd + 0.02), "Résultat avec ces poids"], ["Paris indépendants", s => num(s.bets, 1), "Nombre de lignes qui comptent vraiment comme différentes"], ["Frais des ETF", s => terF(s.ter)]];
-  el.innerHTML = `<div class="tscroll"><table class="cmp num"><thead><tr><th></th>${cols.map(c => `<th class="${c[0] === cur ? "on" : ""}"><button data-o="${c[0]}" aria-pressed="${c[0] === cur}">${c[1]}</button></th>`).join("")}</tr></thead>
-    <tbody>${R.map(([l, g, tip, cut]) => `<tr class="${cut ? "cut" : ""}"><th ${tip ? `title="${tip}"` : ""}>${l}</th>${cols.map(c => `<td class="${c[0] === cur ? "on" : ""}" data-o="${c[0]}">${c[2] ? g(c[2], c[3]) : "–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    <div id="ords">${ordersHTML(OPTS.find(o => o.id === cur))}</div>`;
-  el.querySelectorAll("[data-o]").forEach(b => { b.onclick = () => { UI.opt = b.dataset.o; paint(); sideOpt(el); }; });
+function sideProp(el) {
+  const o = PROP, C = checks(S.set.prof), cell = (s, f) => s ? f(s) : "–", miss = o ? C.filter(c => !c.ok(o.st)) : [];
+  const mark = ok => `<span class="mk ${ok ? "y" : "n"}" title="${ok ? "Respecté" : "Pas respecté"}">${ok ? "✓" : "✕"}<span class="sr"> ${ok ? "respecté" : "pas respecté"}</span></span>`;
+  const Z = ["us", "eu", "jp", "em", "ot", "cash"].filter(z => z !== "ot" || [NOW, o && o.st].some(s => s && s.z.ot > 0.015)).map(z => [ZONES[z], s => pctAbs(s.z[z], 0)]);
+  const R = [["Volatilité", s => pctAbs(s.vol, 1), "Ampleur des variations sur un an"], ["Paris indépendants", s => num(s.bets, 1), "Lignes vraiment différentes les unes des autres"], ["Frais des ETF", s => terF(s.ter)]];
+  const plain = ([l, f, tip]) => `<tr><th ${tip ? `title="${tip}"` : ""}>${l}</th><td>${cell(NOW, f)}</td><td class="p">${cell(o && o.st, f)}</td><td></td></tr>`;
+  el.innerHTML = `<table class="cmp num"><thead><tr><th></th><th>Aujourd'hui</th><th class="p">Proposé</th><th>Réglage</th></tr></thead>
+    <tbody>${C.map(c => `<tr class="ck"><th title="${c.tip}">${esc(c.l)}</th><td>${cell(NOW, c.v)}</td><td class="p">${cell(o && o.st, c.v)}</td><td>${c.want}${o ? mark(c.ok(o.st)) : ""}</td></tr>`).join("")}</tbody>
+    <tbody>${Z.map(plain).join("")}</tbody><tbody>${R.map(plain).join("")}</tbody></table>
+    ${miss.length ? `<div class="miss"><span>${miss.length > 1 ? `${miss.length} réglages non atteints` : "1 réglage non atteint"}</span>${!S.set.sells && NOW ? `<button class="btn" id="allow">Autoriser les ventes</button>` : S.set.locks.length ? `<span class="muted">lignes verrouillées</span>` : S.set.add < 1000 && !NOW ? `<span class="muted">montant trop faible</span>` : ""}</div>` : ""}
+    <div id="ords">${ordersHTML(o)}</div>`;
   el.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => openDrawer(b.dataset.open); });
-  if ($("done")) $("done").onclick = () => openOrdersDialog({orders: selected().orders, deposit: portfolio().hasDep ? S.set.add : 0});
+  if ($("allow")) $("allow").onclick = () => { S.set.sells = true; save(); paintSet(); refresh(); };
+  if ($("done")) $("done").onclick = () => openOrdersDialog({orders: PROP.orders, deposit: portfolio().hasDep ? S.set.add : 0});
 }
 function ordersHTML(o) {
   if (!o) return "";

@@ -273,18 +273,23 @@ input[type=range]{accent-color:var(--acc)}
 .void{color:var(--muted);margin:14px 0}
 .small{color:var(--faint);font-size:13px;margin:18px 0 0}
 #side h2{font-size:15px;font-weight:600;margin:22px 0 6px}
-.cmp{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
-.cmp th{font-weight:400;color:var(--muted);text-align:left;white-space:nowrap;padding:0}
-.cmp td{text-align:right;padding:7px 9px;cursor:pointer}
-.cmp thead th:first-child{width:27%}
-.cmp thead th button{border:0;background:none;color:var(--muted);font-weight:500;width:100%;text-align:right;padding:9px 9px;border-radius:8px 8px 0 0}
-.cmp thead th button:hover{color:var(--ink)}
-.cmp thead th.on button{color:#fff;background:var(--fill)}
-.cmp td.on{background:#182338;color:#fff}
-.cmp tbody tr:last-child td.on{border-radius:0 0 8px 8px}
-.cmp tbody tr + tr > *{border-top:1px solid var(--line)}
-.cmp tr.cut > *{border-top-color:var(--line2) !important}
-.bad{color:var(--neg);font-weight:600}
+.cmp{width:100%;border-collapse:collapse;font-size:14px}
+.cmp tbody th{white-space:normal !important}
+.cmp th,.cmp td{padding:6px 10px;text-align:right;white-space:nowrap;font-weight:400;color:var(--muted);border-top:1px solid var(--line)}
+.cmp th:first-child{text-align:left;padding-left:0;width:34%}
+.cmp td:last-child,.cmp th:last-child{padding-right:0;width:24%}
+.cmp thead th{border:0;font-size:13px}
+.cmp .p{background:#182338;color:var(--ink);font-weight:600}
+.cmp thead .p{background:var(--fill);color:#fff;border-radius:8px 8px 0 0}
+.cmp tbody:last-child tr:last-child .p{border-radius:0 0 8px 8px}
+.cmp tbody + tbody tr:first-child > *{border-top-color:#4a5360}
+.cmp .ck th{color:var(--ink);font-weight:600}
+.mk{display:inline-block;width:16px;margin-left:8px;font-weight:700;text-align:center;position:relative}
+.mk.y{color:var(--pos)} .mk.n{color:var(--neg)}
+.miss{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:14px;color:var(--neg);font-size:14px;font-weight:600}
+.miss .muted{font-weight:400}
+.miss .btn{margin-left:auto}
+.key .seg2 button i{margin-right:7px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ot,.lt{width:100%;border-collapse:collapse;font-size:14px}
 .ot td,.lt td,.lt th{padding:8px 0 8px 12px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
@@ -361,13 +366,12 @@ table.corr{border-collapse:separate;border-spacing:3px;font-size:11px}
   .tray{left:0;padding:10px 14px;flex-wrap:wrap} .chips{flex-wrap:wrap;margin-left:0;padding-bottom:10px} .search{max-width:none;flex-basis:100%}
   aside{padding:14px} #fltToggle{display:block} aside .fbody{display:none} aside.open .fbody{display:block}
   .layout > main{padding-left:14px;padding-right:14px} .modal{inset:8px;padding:16px 14px 30px}
-  .wrap{padding:18px 14px 40px} .box{padding:14px} .hero h1{font-size:32px} .setbar{gap:14px 12px} .setbar .f{flex:1 1 100%} .setbar .f:first-child,.setbar .f:nth-child(5){flex:1 1 40%} .setbar .f:nth-child(5){order:-1} .setbar .f:first-child{order:-2} .setbar .seg2{width:100%} .setbar .seg2 button{flex:1;padding:0 4px;min-height:36px} .money{height:44px} .money input{flex:1;width:60px} .money.as{width:100%;max-width:none;text-align:left}
+  .wrap{padding:18px 14px 40px} .box{padding:14px} .hero h1{font-size:32px} .setbar{gap:14px 12px} .setbar .f{flex:1 1 100%} .setbar .f:first-child,.setbar .f:nth-child(4){flex:1 1 40%} .setbar .f:nth-child(4){order:-1} .setbar .f:first-child{order:-2} .setbar .seg2{width:100%} .setbar .seg2 button{flex:1;padding:0 4px;min-height:36px} .money{height:44px} .money input{flex:1;width:60px} .money.as{width:100%;max-width:none;text-align:left}
   .boxh .seg2{overflow-x:auto} .boxh .seg2 button{padding:0 7px;min-height:36px;font-size:13px} .br.c2{grid-template-columns:minmax(0,1fr);grid-auto-flow:row;grid-template-rows:none} .br.c2 .b:nth-child(5n+1){border-top:1px solid var(--line)} .br:not(.c2) .n{flex-basis:128px} .evo{height:320px}
-  .cmp{font-size:13px} .cmp td,.cmp thead th button{padding-left:0;padding-right:5px} .cmp thead th button{font-size:12px} .cmp thead th:first-child{width:24%} .cmp tbody th{white-space:normal} .ot{font-size:13px} .ot td{padding-left:8px} .ot td.nm{width:auto} .lt td,.lt th{padding-left:8px} .lt input{width:54px;padding:0 7px} .addf{grid-template-columns:1fr 1fr} .addf .pick,.addf .btn{grid-column:1/-1} .addf .btn{height:42px} .metw section{grid-template-columns:minmax(0,1fr)} .conv{grid-template-columns:minmax(0,1fr) 32px} .conv .seg2{grid-column:1/-1;grid-row:2}
+  .cmp{font-size:13px} .cmp th,.cmp td{padding-left:4px;padding-right:7px} .ot{font-size:13px} .ot td{padding-left:8px} .ot td.nm{width:auto} .lt td,.lt th{padding-left:8px} .lt input{width:54px;padding:0 7px} .addf{grid-template-columns:1fr 1fr} .addf .pick,.addf .btn{grid-column:1/-1} .addf .btn{height:42px} .metw section{grid-template-columns:minmax(0,1fr)} .conv{grid-template-columns:minmax(0,1fr) 32px} .conv .seg2{grid-column:1/-1;grid-row:2}
   .ordrow{grid-template-columns:minmax(0,1fr) 56px 84px 62px}
   .tb.jr th:nth-child(4),.tb.jr td:nth-child(4),.tb.jr th:nth-child(5),.tb.jr td:nth-child(5){display:none}
   .frm{grid-template-columns:1fr}
   .pod{padding:10px 11px} .pod .pv{font-size:18px} .secthead{flex-wrap:wrap;gap:10px} .kpis{grid-template-columns:repeat(2,1fr)}
 }
-@media (max-width:380px){.cmp thead th button{font-size:11px}.cmp td,.cmp thead th button{padding-right:3px}}
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
