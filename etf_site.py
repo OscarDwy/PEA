@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Construit le site (dossier site/) : ETF Amundi éligibles PEA + actions du SBF 120.
-Les corrélations nettoyées, les facteurs et le backtest sont calculés par risk.py.
+Les corrélations nettoyées et les facteurs de risque sont calculés par risk.py.
 
 Sources
   - ETF : API publique du site amundietf.fr (celle de la fiche produit)
@@ -74,6 +74,8 @@ ISINS = [
     "FR0011871136",  # PEA S&P 500 EUR Hedged Acc
     "FR0013412293",  # PEA S&P 500 Screened EUR Hedged Acc
     "FR0011440478",  # PEA Emergent EMEA ESG Transition
+    # ajouté en décembre 2026
+    "FR0013346681",  # PEA Euro Court Terme (monétaire)
 ]
 
 # ETF récent -> ETF plus ancien qui suit le même indice (sert à prolonger son historique)
@@ -501,7 +503,7 @@ def classify(name, bench, asset):
     if any(k in txt for k in ["leverage", "2x", " short", "inverse", " bear"]):
         cat = "Levier / short"
     elif (asset or "").lower() in ("fixed income", "bond", "money market") or any(
-            k in txt for k in ["bond", "govt", "treasury", "obligat", "aggregate", "money market"]):
+            k in txt for k in ["bond", "govt", "treasury", "obligat", "aggregate", "money market", "court terme", "estr", "€str"]):
         cat = "Obligations / monétaire"
     elif any(k in txt for k in SECTOR_WORDS):
         cat = "Sectoriel"
@@ -589,6 +591,9 @@ def transform_etfs(raw, prices):
         top10, top_src = pick(p, "TOP10", synthetic)
         sectors, sec_src = pick(p, "SECTORS", synthetic)
         countries, cty_src = pick(p, "COUNTRIES", synthetic)
+        if cat == "Obligations / monétaire":      # le panier détenu n'est qu'une garantie
+            top10, sectors, countries = [], [["Monétaire", 1]], [["Monétaire", 1]]
+            top_src = sec_src = cty_src = None
         px = c.get("NAV") or (nav_v[-1] if nav_v else None)
         a = {
             "id": isin, "k": "etf", "isin": isin, "name": name, "ticker": c.get("MNEMO") or "",
@@ -795,7 +800,7 @@ def main():
         sys.exit("Aucun actif exploitable.")
     weeks = build_weekly(assets)
     rf = rf or RF_DEFAULT
-    risk = compute_risk(assets, len(weeks), rf["avg"].get("260", rf["cur"]))
+    risk = compute_risk(assets, len(weeks))
     out = write_site(assets, weeks, rf, risk)
     n_px = sum(1 for a in etfs if a.get("mkt"))
     n_proxy = sum(1 for a in assets if a.get("proxy"))
