@@ -15,8 +15,8 @@ function renderVis() {
 RENDER.vis = renderVis;
 
 /* ---------- ce que je veux, ce que j'évite ---------- */
-let BUILT = null;                                               // dernier portefeuille construit
-function rebuild() { const P = portfolio(); BUILT = build(S.vis, new Map(P.rows.map(x => [x.a.id, x])), P.total + (S.set.add || 0)); }
+let BUILT = null, LEVELS = [];                                  // portefeuille construit, et le même à chaque niveau de risque
+function rebuild() { const P = portfolio(), held = new Map(P.rows.map(x => [x.a.id, x])); LEVELS = RISKS.map((_, i) => build(Object.assign({}, S.vis, {risk: i}), held, P.total + (S.set.add || 0))); BUILT = LEVELS[S.vis.risk]; }
 function setTheme(k, v) { delete S.vis.q[k]; if (v) S.vis.t[k] = v; else delete S.vis.t[k]; }
 function changed() { save(); rebuild(); paintWish(); paintFolio(); }
 /* part affichée pour un choix : celle demandée, sinon celle obtenue */
@@ -30,7 +30,8 @@ function paintWish() {
     ${n ? `<div class="picks2">${Object.keys(v.t).filter(k => themeOf(k)).map(k => { const t = themeOf(k), y = v.t[k] > 0; return `<div class="pk3"><i class="${y ? "yes" : "no"}">${y ? "+" : "−"}</i><span class="n">${esc(t.n)}</span><span class="w">${y ? "environ" : "max"}</span><span class="stp"><button data-s="${k}" data-d="-5" aria-label="Baisser ${esc(t.n)}">−</button><input class="num" inputmode="numeric" data-p="${k}" value="${nf(partOf(k) * 100, 0)}" aria-label="${esc(t.n)}, pourcentage"><em>%</em><button data-s="${k}" data-d="5" aria-label="Augmenter ${esc(t.n)}">+</button></span><button class="ic" data-rm="${k}" aria-label="Retirer ${esc(t.n)}">×</button></div>`; }).join("")}</div>` : ""}
     ${THEMES.map(([t, l]) => `<h3>${t}</h3><div class="chs">${l.map(chip).join("")}</div>`).join("")}
     <h3>Un titre précis</h3>${own.length ? `<div class="chs">${own.map(k => chip(themeOf(k))).join("")}</div>` : ""}${pickerHTML(null, "Action ou ETF")}
-    <h3>Risque</h3>${segHTML("wRisk", RISKS.map((x, i) => [i, x.n]), v.risk, "Risque")}
+    <h3>Risque</h3><div class="rk" id="wRisk" role="group" aria-label="Risque"><div class="rkh"><span></span><span>Volatilité</span><span>Krach</span><span>Rendement 10 ans</span></div>
+      ${LEVELS.map((B, i) => { const eq = 1 - B.st.z.cash; return `<button data-v="${i}" aria-pressed="${i === v.risk}"><span><b>${RISKS[i].n}</b><small>${eq > 0.995 ? RISKS[i].hot ? "marchés volatils" : "100 % actions" : `${pctAbs(eq, 0)} actions`}</small></span><span class="num">${pctAbs(B.st.vol, 0)}</span><span class="num">${pct(B.st.worst, 0)}</span><span class="num">${pct(B.st.perf[10], 1)}</span></button>`; }).join("")}</div>
     ${Object.values(v.t).some(x => x > 0) ? `<label class="only"><input type="checkbox" id="wOnly" ${v.only ? "checked" : ""}> Uniquement ce que je veux</label>` : ""}`;
   $("wish").querySelectorAll("[data-t]").forEach(b => { b.onclick = () => { const k = b.dataset.t, s = v.t[k] || 0, t = themeOf(k); setTheme(k, s === 0 ? 1 : s > 0 && !t.only ? -1 : 0); changed(); const f = $("wish").querySelector(`[data-t="${k}"]`); if (f) f.focus({preventScroll: true}); }; });
   const put = (k, x) => { x = Math.max(0, Math.min(1, x)); if (!x) v.t[k] = -1; v.q[k] = x; changed(); };   // vouloir 0 %, c'est ne pas en vouloir
@@ -54,7 +55,7 @@ function readVision(text) {
   const plain = x => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’`]/g, "'"), out = {t: {}, q: {}, risk: null, only: false, n: 0};
   const order = ["la", "sov", "sma", "as"].map(k => THEME.get(k)).concat([...THEME.values()].filter(t => !["la", "sov", "sma", "as"].includes(t.k)));
   let mood = 1;
-  plain(text).replace(/(peur[^.,;]*) mais pas /gi, "$1 mais je veux ").replace(/(\d) ?% (max\w*|min\w*|au plus|au moins)?/gi, (m, d, x) => d + "% " + (x || "")).split(/[,.;:!?\n]| mais | et (?=[^,.;]*\d+ ?%)|(?<=\d+ ?%[^,.;]*) et /i).forEach(raw => {
+  plain(text).replace(/(peur[^.,;]*) mais pas /gi, "$1 mais je veux ").replace(/(\d) ?% (max\w*|min\w*|au plus|au moins)?/gi, (m, d, x) => d + "% " + (x || "")).replace(/\d ?%[^,.;]*/g, m => m.replace(/ et /gi, ", ")).split(/[,.;:!?\n]| mais | et (?=[^,.;]*\d+ ?%)/i).forEach(raw => {
     let c = raw.toLowerCase().replace(/pas peur/g, "je veux ").replace(/n(e |')(veux|crois|aime|souhaite) plus( de\b| d')?/g, m => "evite".padEnd(m.length)).replace(/(defense|souverainete|autonomie strategique) europeenne/g, "$1");
     const cues = [], late = c.search(AFTER);
     for (const m of c.matchAll(NEG)) cues.push([m.index, -1]);
@@ -90,7 +91,7 @@ function readVision(text) {
 function paintFolio() {
   const P = portfolio(), v = S.vis, B = BUILT, now = measure(new Map(P.rows.map(x => [x.a.id, x.value]))), max = Math.max(...B.lines.map(x => x.w));
   const box = $("folio"), first = !box.firstChild;
-  if (first) box.innerHTML = `<div class="boxh"><h2>Portefeuille proposé</h2></div><div id="fOn"></div><div id="fLn"></div><dl class="pst" id="fKp"></dl><div class="ptop"><div id="pNum"></div><div id="pSeg"></div></div><div class="pch"><canvas id="pCh"></canvas></div>`;
+  if (first) box.innerHTML = `<div class="boxh"><h2>Portefeuille proposé</h2></div><div id="fOn"></div><h3>Rendement par an</h3><dl class="pst" id="fRd"></dl><h3>Risque et frais</h3><dl class="pst" id="fKp"></dl><div id="fLn"></div><div class="ptop"><div id="pNum"></div><div id="pSeg"></div></div><div class="pch"><canvas id="pCh"></canvas></div>`;
   const pcs = (t, s) => pctAbs(expoTo(t, s), 0);
   // demande hors d'atteinte avec les titres disponibles, ou plus de 100 % en tout
   const full = B.on.reduce((s, x) => s + (x.s > 0 && x.q || 0), 0) > 1.001;
@@ -98,9 +99,9 @@ function paintFolio() {
   $("fOn").innerHTML = B.on.length ? `<div class="goals">${B.on.map(x => ({x, t: x.t, s: x.s})).map(({x, t, s}) => B.no.includes(t) ? `<div><b>${esc(t.n)}</b><span>aucun titre compatible</span></div>` : `<div><b>${s > 0 ? "+" : "−"} ${esc(t.n)}</b><span class="num">${now ? `${pcs(t, now)} → ` : ""}<em>${pcs(t, B.st)}</em></span>${miss(x) ? `<small>${s > 0 && expoTo(t, B.st) < x.q ? (full ? "plus de 100 % en tout" : "le plus haut possible") : "le plus bas possible"}</small>` : ""}</div>`).join("")}</div>` : "";
   $("fLn").innerHTML = B.lines.map(x => `<div class="fl2"><div class="n"><button class="link" data-open="${x.a.id}">${esc(nick(x.a))}</button><small>${esc(x.why.join(", "))}</small></div><span class="t"><i style="width:${barW(x.w, max)}%"></i></span><b class="num">${pctAbs(x.w, 0)}</b></div>`).join("");
   $("fLn").querySelectorAll("[data-open]").forEach(b => { b.onclick = () => openDrawer(b.dataset.open); });
-  $("fKp").innerHTML = KPI.map(([l, f, tip]) => `<div title="${tip}"><dt>${l}</dt><dd class="num">${f(B.st)}${now ? `<small>ton PEA ${f(now)}</small>` : ""}</dd></div>`).join("");
+  $("fRd").innerHTML = kpiHTML(PERF, B.st, now); $("fKp").innerHTML = kpiHTML(KPI, B.st, now);
   paintPast(B.st, now, !first); paintTodo(P, B);
-  $("mTxt").innerHTML = `${B.lines.length} lignes<b class="num">${pct(B.st.worst, 0)}</b> en krach`;
+  $("mTxt").innerHTML = `<b class="num">${pct(B.st.perf[10], 1)}</b> par an <b class="num">${pct(B.st.worst, 0)}</b> en krach`;
 }
 let _yrs = 10;
 function paintPast(st, now, quick) {

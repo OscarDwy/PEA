@@ -234,9 +234,11 @@ input[type=range]{accent-color:var(--acc)}
 .hero h1{margin:0;font-size:44px;font-weight:600;line-height:1.05;letter-spacing:-.025em}
 .hero p{margin:6px 0 0;font-size:16px;font-weight:500}
 .btn.big{padding:12px 22px;font-size:15px;border-radius:10px}
-.kpis2{display:flex;flex-wrap:wrap;gap:14px 56px;margin:24px 0 26px}
-.kpis2 dt{color:var(--muted);font-size:14px}
-.kpis2 dd{margin:2px 0 0;font-size:22px;font-weight:600}
+.kpis3{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:24px 0 26px}
+.kpis3 h2{font-size:14px;font-weight:600;margin:0 0 8px}
+.kpis3 dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding-top:12px;border-top:1px solid var(--line)}
+.kpis3 dt{color:var(--muted);font-size:14px}
+.kpis3 dd{margin:2px 0 0;font-size:22px;font-weight:600}
 .seg2{display:flex;background:var(--card2);border-radius:9px;padding:3px;gap:2px;width:max-content;max-width:100%}
 .seg2 button{border:0;background:none;border-radius:7px;color:var(--muted);padding:0 12px;min-height:32px;font-size:14px;font-weight:500;white-space:nowrap}
 .seg2 button:hover{color:var(--ink)}
@@ -313,20 +315,30 @@ input[type=range]{accent-color:var(--acc)}
 .ch.yes,.ch.no{color:#fff}
 .ch b{margin-right:7px;font-weight:700}
 .chs + .pick{margin-top:10px}
-#wRisk{width:100%} #wRisk button{flex:1;min-height:40px;padding:0 4px} #wRisk button[aria-pressed=true]{background:var(--fill)}
+.rk{display:grid;gap:4px}
+.rkh,.rk button{display:grid;grid-template-columns:minmax(0,1fr) 60px 50px 68px;gap:6px;align-items:center;text-align:right;padding:0 12px}
+.rkh{color:var(--muted);font-size:12px;line-height:1.25;align-items:end;margin-bottom:4px}
+.rk button{border:1px solid transparent;border-radius:9px;background:var(--card2);min-height:54px;color:var(--ink);font-size:15px}
+.rk button > span:first-child{text-align:left}
+.rk button > span:last-child{font-weight:600}
+.rk b{display:block;font-weight:600} .rk small{display:block;color:var(--muted);font-size:13px}
+.rk button:hover{background:#323a44}
+.rk button[aria-pressed=true]{background:var(--fill)} .rk button[aria-pressed=true] small{color:#dbe6ff}
 .only{display:flex;align-items:center;gap:9px;margin-top:16px;cursor:pointer}
 .only input{accent-color:var(--acc);width:17px;height:17px;margin:0}
 .goals{display:flex;flex-wrap:wrap;gap:8px 28px;margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid var(--line)}
 .goals b{display:block;font-size:14px;font-weight:500;color:var(--muted)}
 .goals span{color:var(--faint);font-size:15px}
 .goals small{display:block;color:var(--muted);font-size:13px}
+#fLn{margin-bottom:26px}
 .goals em{font-style:normal;color:var(--ink);font-size:22px;font-weight:600}
 .fl2{display:grid;grid-template-columns:minmax(0,250px) minmax(40px,1fr) 46px;gap:16px;align-items:center;padding:8px 0}
 .fl2 .link{text-decoration:none;font-weight:500} .fl2 .link:hover{text-decoration:underline}
 .fl2 small{display:block;color:var(--faint);font-size:13px}
 .fl2 .t i{height:10px;border-radius:5px}
 .fl2 > b{text-align:right;font-weight:600;font-size:16px}
-.pst{display:flex;flex-wrap:wrap;gap:14px 48px;margin:18px 0 24px;padding-top:18px;border-top:1px solid var(--line)}
+#folio > h3{margin:0 0 8px;font-size:14px;font-weight:600}
+.pst{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 20px;padding-bottom:18px;border-bottom:1px solid var(--line)}
 .pst dt{color:var(--muted);font-size:14px}
 .pst dd{margin:2px 0 0;font-size:22px;font-weight:600}
 .pst small{display:block;color:var(--faint);font-weight:400;font-size:13px}
@@ -410,10 +422,10 @@ table.corr{border-collapse:separate;border-spacing:3px;font-size:11px}
   .tray{left:0;padding:10px 14px;flex-wrap:wrap} .chips{flex-wrap:wrap;margin-left:0;padding-bottom:10px} .search{max-width:none;flex-basis:100%}
   aside{padding:14px} #fltToggle{display:block} aside .fbody{display:none} aside.open .fbody{display:block}
   .layout > main{padding-left:14px;padding-right:14px} .modal{inset:8px;padding:16px 14px 30px}
-  .wrap{padding:18px 14px 40px} .box{padding:18px 16px} .hero h1{font-size:36px} .hero .btn{width:100%} .kpis2{display:grid;grid-template-columns:1fr 1fr;gap:16px} .modes{gap:13px;overflow-x:auto;scrollbar-width:none} .mode{font-size:14px}
+  .wrap{padding:18px 14px 40px} .box{padding:18px 16px} .hero h1{font-size:36px} .hero .btn{width:100%} .kpis3{grid-template-columns:minmax(0,1fr)} .modes{gap:13px;overflow-x:auto;scrollbar-width:none} .mode{font-size:14px}
   .setbar{gap:16px 12px} .metw section{grid-template-columns:minmax(0,1fr)} .setbar .f{flex:1 1 40%} .setbar .f:first-child{flex-basis:100%} .mbar{display:flex} .setbar .seg2{width:100%} .setbar .seg2 button{flex:1;padding:0 2px} .money input{flex:1;width:60px}
   .boxh .seg2 button{padding:0 9px} .br.c2{grid-template-columns:minmax(0,1fr);grid-auto-flow:row;grid-template-rows:none} .br.c2 .b:nth-child(5n+1){border-top:1px solid var(--line)} .br:not(.c2) .n{flex-basis:128px} .evo{height:320px}
-  .fl2{grid-template-columns:minmax(0,1fr) 70px 42px;gap:10px} .pch{height:190px} .goals{gap:12px 24px} .pst{gap:12px 26px}
+  .fl2{grid-template-columns:minmax(0,1fr) 70px 42px;gap:10px} .pch{height:190px} .goals{gap:12px 24px} .pst{gap:10px} .pst dt{font-size:13px} .pst small{font-size:12px}
   .lt td,.lt th{padding-left:8px} .lt input{width:54px;padding:0 7px} .addf{grid-template-columns:1fr 1fr} .addf .pick,.addf .btn{grid-column:1/-1} .addf .btn{height:44px} .fl{grid-template-columns:1fr 1fr}   .ordrow{grid-template-columns:minmax(0,1fr) 56px 84px 62px}
   .tb.jr th:nth-child(4),.tb.jr td:nth-child(4),.tb.jr th:nth-child(5),.tb.jr td:nth-child(5){display:none}
   .frm{grid-template-columns:1fr}

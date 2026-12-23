@@ -91,7 +91,7 @@ function renderPf() {
   $("pf").innerHTML = `<div class="wrap">
     ${demoBar()}
     <div class="hero"><div><h1 class="num" id="tot"></h1><p id="gain" class="num"></p></div><button class="btn primary big" id="go">Construire</button></div>
-    <dl class="kpis2" id="kpis"></dl>
+    <div class="kpis3"><section><h2>Rendement par an</h2><dl id="perf"></dl></section><section><h2>Risque et frais</h2><dl id="kpis"></dl></section></div>
     <div class="board">
       <section class="box"><div class="boxh"><h2>Répartition</h2><div class="seg2" id="mapTabs"></div></div>
         <div id="world"></div><div id="bars"></div><div class="evo" id="evo" hidden></div></section>
@@ -111,14 +111,16 @@ function refresh() {
 const segHTML = (id, items, cur, lab) => `<div class="seg2" id="${id}" role="group" aria-label="${lab}">${items.map(([v, l, off]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}"${off ? ' disabled title="Incompatible avec l\'autre réglage"' : ""}>${l}</button>`).join("")}</div>`;
 const bindSeg = (id, f) => $(id).querySelectorAll("button").forEach(b => { b.onclick = () => f(b.dataset.v); });
 const numOf = s => { const v = parseFloat(String(s).replace(/[\s\u202f\u00a0]/g, "").replace(",", ".")); return isFinite(v) && v > 0 ? v : 0; };
+const PERF = [1, 5, 10].map(y => [`Sur ${y} an${y > 1 ? "s" : ""}`, s => pct(s.perf[y], 1), "Par an, frais des ETF déduits, avec les poids d'aujourd'hui"]);
 const KPI = [["Perte en krach", s => pct(s.worst, 0), "Pire résultat entre mars 2020 et l'année 2022, avec ces poids"], ["Volatilité", s => pctAbs(s.vol, 1), "Ampleur des variations sur un an"], ["Frais des ETF", s => terF(s.ter), "Par an, déjà compris dans les cours"]];
+const kpiHTML = (l, s, now) => l.map(([n, f, tip]) => `<div title="${tip}"><dt>${n}</dt><dd class="num">${f(s)}${now ? `<small>ton PEA ${f(now)}</small>` : ""}</dd></div>`).join("");
 
 function paint() {
   const P = portfolio(), rp = realPerf(P);
   $("tot").textContent = eur(P.total + P.cash);
   $("gain").innerHTML = P.rows.length ? `<span class="${cls(Math.round(P.pnl))}">${sgn(P.pnl, eur)}${rp && rp.twr != null ? ` (${pct(rp.twr, 1)})` : ""}</span>${P.cash >= 1 ? ` <span class="muted">${eur(P.cash)} de liquidités</span>` : ""}` : `<span class="muted">Aucune ligne</span>`;
   $("go").hidden = !P.rows.length && !S.set.add;
-  $("kpis").innerHTML = NOW ? [["États-Unis", s => pctAbs(s.z.us, 0), "À travers tous tes titres"]].concat(KPI).map(([l, f, tip]) => `<div title="${tip}"><dt>${l}</dt><dd class="num">${f(NOW)}</dd></div>`).join("") : "";
+  [["perf", PERF], ["kpis", KPI]].forEach(([id, l]) => { $(id).parentNode.hidden = !NOW; $(id).innerHTML = NOW ? kpiHTML(l, NOW) : ""; });
   $("mapTabs").innerHTML = [["c", "Pays"], ["s", "Secteurs"], ["f", "Entreprises"], ["t", "Évolution"]].map(([k, l]) => `<button data-v="${k}" aria-pressed="${UI.view === k}">${l}</button>`).join("");
   bindSeg("mapTabs", v => { UI.view = v; paint(); });
   const evo = UI.view === "t"; $("world").hidden = UI.view !== "c"; $("bars").hidden = evo; $("evo").hidden = !evo;

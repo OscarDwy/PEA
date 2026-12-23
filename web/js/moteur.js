@@ -67,12 +67,16 @@ for (let t = 1; t < T; t++) {                                  // à défaut de 
   const k = ACT.map(z => ZRET[z][t]).filter(x => !isNaN(x)), m = k.length ? k.reduce((s, x) => s + x, 0) / k.length : 0;
   ZK.forEach(z => { if (isNaN(ZRET[z][t])) ZRET[z][t] = m; });
 }
+/* €STR (EONIA avant 2019) à chaque changement de taux de la BCE, pour le fonds monétaire avant qu'il existe sous cette forme */
+const RATES = [["2016-01-01", -0.45], ["2019-10-01", -0.55], ["2022-07-27", -0.08], ["2022-09-14", 0.66], ["2022-11-02", 1.4], ["2022-12-21", 1.9], ["2023-02-08", 2.4], ["2023-03-22", 2.9], ["2023-05-10", 3.15], ["2023-06-21", 3.4], ["2023-08-02", 3.65], ["2023-09-20", 3.9], ["2024-06-12", 3.66], ["2024-09-18", 3.41], ["2024-10-23", 3.16]].map(([d, x]) => [dayOf(d), x / 100]);
+const rateAt = day => { let x = RATES[0][1]; RATES.forEach(r => { if (r[0] <= day) x = r[1]; }); return x; };
 const _fill = new Map();
 function fill(a) {
   if (_fill.has(a.id)) return _fill.get(a.id);
   const r = new Float64Array(T), z = zoneMix(a);
-  if (isCash(a)) {                                              // l'ETF monétaire a suivi des obligations d'État avant : on ne garde que sa période calme
-    for (let t = T - 1; t > 0 && Math.abs(RET[a.i][t]) < 0.003; t--) r[t] = RET[a.i][t];
+  if (isCash(a)) {                                              // l'ETF monétaire suivait des obligations d'État avant fin 2024 : le taux du moment, moins ses frais, le remplace
+    let t = T - 1; for (; t > 0 && Math.abs(RET[a.i][t]) < 0.003; t--) r[t] = RET[a.i][t];
+    for (; t > 0; t--) r[t] = (rateAt(DATA.weeks[t]) - (a.ter || 0) / 100) / 52.18;
   } else for (let t = 1; t < T; t++) { const x = RET[a.i][t]; r[t] = !isNaN(x) ? x : ZK.reduce((s, k) => s + z[k] * ZRET[k][t], 0); }
   _fill.set(a.id, r);
   return r;
@@ -96,6 +100,8 @@ function drop(r, c) {                                           // pire baisse d
   for (let t = c.from + 1; t <= c.to; t++) { v *= 1 + r[t]; pk = Math.max(pk, v); dd = Math.min(dd, v / pk - 1); }
   return c.peak ? dd : v - 1;
 }
+/* rendement par an sur les y dernières années */
+function yearly(r, y) { const n = Math.min(T - 1, Math.round(y * 52.18)); let v = 1; for (let t = T - n; t < T; t++) v *= 1 + r[t]; return Math.pow(v, 52.18 / n) - 1; }
 /* tout ce que l'écran affiche pour un ensemble de lignes (Map id -> valeur) */
 function measure(values) {
   const items = [...values.entries()].map(([id, v]) => [BY.get(id), v]).filter(([a, v]) => a && v > 0.5);
@@ -103,6 +109,7 @@ function measure(values) {
   const tot = items.reduce((s, x) => s + x[1], 0), r = replay(items), vol = sdOf(r);
   const out = {items, tot, z: zonesOf(items), vol, ter: items.reduce((s, [a, v]) => s + v / tot * (a.ter || 0), 0), drops: {}};
   CRISES.forEach(c => { out.drops[c.id] = drop(r, c); });
+  out.perf = {1: yearly(r, 1), 5: yearly(r, 5), 10: yearly(r, 10)};
   out.worst = Math.min(0, ...Object.values(out.drops));
   return out;
 }
