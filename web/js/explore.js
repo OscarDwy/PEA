@@ -135,7 +135,7 @@ function spark(a) {
   const mn = Math.min(...v), mx = Math.max(...v), W = 110, H = 38, p = 3;
   const X = i => (p + i / (n - 1) * (W - 2 * p)).toFixed(1), Y = x => (H - p - (x - mn) / ((mx - mn) || 1) * (H - 2 * p)).toFixed(1);
   const d = v.map((x, i) => (i ? "L" : "M") + X(i) + " " + Y(x)).join("");
-  const c = v[n - 1] >= v[0] ? "#7fcfae" : "#f0917c";
+  const c = v[n - 1] >= v[0] ? "#3fb68b" : "#ec6a73";
   return (a._sp = `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}L${X(n - 1)} ${H}L${X(0)} ${H}Z" fill="${c}" opacity=".13"/><path d="${d}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/></svg>`);
 }
 function tags(a) {
@@ -225,7 +225,7 @@ function renderScatter(list) {
   ctrl.querySelectorAll(".chip").forEach(b => { b.onclick = () => { E.scH = +b.dataset.h; renderScatter(list); }; });
   const held = heldIds();
   const pt = a => { const s = astats(a, E.scH); return s ? {x: s.vol * 100, y: s.mu * 100, id: a.id, name: short(a.name), sh: s.sh} : null; };
-  const mk = (label, color, f, r) => ({label, backgroundColor: color, borderColor: "#1b1f1e", borderWidth: 1.5, pointRadius: r, pointHoverRadius: r + 3, data: list.filter(f).map(pt).filter(Boolean)});
+  const mk = (label, color, f, r) => ({label, backgroundColor: color, borderColor: "#15181d", borderWidth: 1.5, pointRadius: r, pointHoverRadius: r + 3, data: list.filter(f).map(pt).filter(Boolean)});
   const ds = [mk("ETF", SER[0], a => a.k === "etf" && !held.has(a.id), 5), mk("Actions", SER[1], a => a.k === "act" && !held.has(a.id), 5),
               mk("Dans mon portefeuille", SER[2], a => held.has(a.id), 8)].filter(d => d.data.length);
   killChart("sc");

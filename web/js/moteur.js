@@ -4,14 +4,7 @@
    ========================================================================== */
 
 /* ---------- zones ---------- */
-const ZONES = {
-  us: {name: "États-Unis", of: "d'États-Unis", c: "#3a5fd9", t: "#fff"},
-  eu: {name: "Europe", of: "d'Europe", c: "#f0c04a", t: "#1a1608"},
-  em: {name: "Émergents", of: "de pays émergents", c: "#1d7d5e", t: "#fff"},
-  jp: {name: "Japon", of: "de Japon", c: "#cc4a30", t: "#fff"},
-  ot: {name: "Autres pays", of: "d'autres pays", c: "#7a5aa8", t: "#fff"},
-  cash: {name: "Monétaire", of: "de monétaire", c: "#c9ccc4", t: "#1a1c1b"}
-};
+const ZONES = {us: "États-Unis", eu: "Europe", em: "Émergents", jp: "Japon", ot: "Autres pays", cash: "Monétaire"};
 const ZK = Object.keys(ZONES), ACT = ["us", "eu", "jp", "em"];      // ACT : les zones que le site répartit
 const COUNTRY_ZONE = (() => {
   const m = {"États-Unis": "us", "Japon": "jp", "Monétaire": "cash"};
@@ -139,7 +132,7 @@ function withUS(us) {
 }
 
 /* ---------- profil de la personne ---------- */
-const HORIZONS = [["Moins de 3 ans", 0.25], ["3 à 5 ans", 0.5], ["5 à 8 ans", 0.75], ["Plus de 8 ans", 1]];
+const HORIZONS = [["< 3 ans", 0.25], ["3-5 ans", 0.5], ["5-8 ans", 0.75], ["> 8 ans", 1]];   // et part maximale d'actions
 /* options : répartition visée (part de chaque zone, monétaire compris) */
 function targets(prof) {
   const free = equalRisk(ZKEYS), cap = Math.min(1, Math.max(0, prof.us));
@@ -148,9 +141,9 @@ function targets(prof) {
   const hcap = HORIZONS[prof.h][1], share = d => Math.min(1, hcap, d / loss(bal));
   const mk = (w, e) => { const t = {ot: 0, cash: 1 - e}; ACT.forEach(z => { t[z] = (w[z] || 0) * e; }); return t; };
   return [
-    {id: "bal", name: "Équilibré", t: mk(bal, share(prof.dd)), why: "Vise le même risque dans chaque zone, dans tes limites."},
-    {id: "safe", name: "Plus prudent", t: mk(bal, share(prof.dd * 2 / 3)), why: "La même cible, avec plus de monétaire pour amortir."},
-    {id: "hot", name: "Plus dynamique", t: mk(hot, hcap), why: "Ton maximum d'États-Unis et le moins de monétaire possible."}
+    {id: "safe", name: "Prudent", t: mk(bal, share(prof.dd * 2 / 3))},       // la même répartition, avec plus de monétaire
+    {id: "bal", name: "Équilibré", t: mk(bal, share(prof.dd))},              // même risque par zone, dans les limites choisies
+    {id: "hot", name: "Dynamique", t: mk(hot, hcap)}                         // le maximum d'États-Unis, le moins de monétaire
   ];
 }
 
@@ -238,6 +231,15 @@ function options(P, set) {
   });
 }
 
+/* nom court d'un titre : l'indice suivi plutôt que le nom commercial (le code le suit toujours à l'écran) */
+function nick(a) {
+  if (a.k === "act") return a.name;
+  if (isCash(a)) return "Monétaire euro";
+  let n = short(a.name).replace(/^PEA /, "").replace(/\s(UCITS ETF|Acc|Dist|Capi|S)\b/g, "").replace(/\sEUR\b/, "");
+  const m = n.match(/^(.*?)\s*\((.+?)\)\s*(.*)$/); if (m) n = `${/msci|s&p|stoxx/i.test(m[2]) ? "" : m[1] + " "}${m[2]} ${m[3]}`;
+  return n.replace(/\s+/g, " ").trim();
+}
+
 /* ---------- noms d'entreprises ----------
    Les ETF donnent « ALPHABET INC CL A » : on nettoie, et on réunit les doublons. */
 const FIRM_FIX = {"TAIWAN SEMICONDUCTOR MANUFAC": "TSMC", "TAIWAN SEMICONDUCTOR": "TSMC", "ADVANCED MICRO DEVICES": "AMD", "META PLATFORMS": "Meta", "SPACE EXPLORATION TECH": "SpaceX", "NVIDIA": "Nvidia",
@@ -250,14 +252,10 @@ function firmKey(n) {
     .replace(/\b(INC|CORP|CORPORATION|LTD|LIMITED|PLC|SA|S A|AG|SE|NV|SPA|CO|COMPANY|GROUP|GROEP|HOLDINGS?|HLDGS?|CL|CLASS|REG|NOM|A S|AS|AB|ASA|OYJ|THE|XETRA|MADRID|PARIS|PFD|JT|JPY50|Y50|ORD|SHS|ADR|SPONSORED|TBK PT|DE|A|B|C|H|GBP|HELSINKI|MILAN|NAMEN|SHARES|ABP|AMSTERDAM|NOK20|25P|BRUXELLES|LONDON|VOR|SME|NOMINATIVE|LM|REGR|CVA|SHRS|UBD|CPO)\b/g, " ").replace(/&\s*$/, "").replace(/\s+/g, " ").trim() || String(n).toUpperCase();
 }
 const FIRM = (() => {
-  const stock = A.filter(a => a.k === "act").map(a => [firmKey(a.name), a.name, zoneOf(a.country)]), memo = new Map(), zone = new Map();
+  const stock = A.filter(a => a.k === "act").map(a => [firmKey(a.name), a.name]), memo = new Map();
   const pretty = k => k.split(" ").map(w => UPPER.has(w) ? w : w.charAt(0) + w.slice(1).toLowerCase()).join(" ");
-  const get = raw => {
-    if (memo.has(raw)) return memo.get(raw);
-    const k = firmKey(raw), s = stock.find(x => k === x[0] || k.startsWith(x[0] + " ") && x[0].length > 3);
-    const name = FIRM_FIX[k] || (s ? s[1] : pretty(k)); if (s) zone.set(name, s[2]);
-    memo.set(raw, name); return name;
-  };
-  A.forEach(a => { const z = zoneMix(a), top = ACT.find(k => z[k] >= 0.75); (a.top10 || []).forEach(([n]) => { const x = get(n); if (top && !zone.has(x)) zone.set(x, top); }); });
-  return {name: get, zone: n => zone.get(n) || "us"};
+  return {name: raw => {
+    if (!memo.has(raw)) { const k = firmKey(raw), x = stock.find(x => k === x[0] || k.startsWith(x[0] + " ") && x[0].length > 3); memo.set(raw, FIRM_FIX[k] || (x ? x[1] : pretty(k))); }
+    return memo.get(raw);
+  }};
 })();

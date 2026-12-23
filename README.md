@@ -35,6 +35,6 @@ Sur GitHub, le site est reconstruit chaque soir de semaine et publié sur GitHub
 
 ## Sources
 
-amundietf.fr pour les ETF, Yahoo Finance pour les cours et les actions, BCE pour le taux sans risque (€STR). Polices Bricolage Grotesque et Hanken Grotesk, sous licence OFL.
+amundietf.fr pour les ETF, Yahoo Finance pour les cours et les actions, BCE pour le taux sans risque (€STR). Police Hanken Grotesk (licence OFL), contours des pays Natural Earth.
 
 Ce site applique une méthode à des données passées. Ce n'est pas un conseil en investissement.
