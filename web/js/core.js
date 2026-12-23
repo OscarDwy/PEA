@@ -74,7 +74,7 @@ const q = (k, right) => `<span class="q${right ? " tipr" : ""}" data-tip="${TIP[
 /* ---------- état enregistré dans le navigateur ---------- */
 const STORE = "pea.v2";
 const CRIT0 = () => ({rules: [], excl: [], noTheme: false, accOnly: false, terMax: null});
-const VIS0 = () => ({t: {}, risk: 2, only: false, sell: false});    // ma vision : thèmes voulus (1) ou évités (-1), risque, rien d'autre, ventes acceptées
+const VIS0 = () => ({t: {}, q: {}, risk: 2, only: false, sell: false});    // ma vision : thèmes voulus (1) ou limités (-1), leur pourcentage, risque, rien d'autre, ventes acceptées
 const DEFAULTS = () => ({
   v: 2, favs: [], tx: [],
   target: [],                                                   // ma cible : [{id, w}] (w en %)

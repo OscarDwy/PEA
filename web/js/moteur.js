@@ -182,22 +182,60 @@ const BIG = "LVMH,TotalEnergies,Hermès,Schneider Electric,L'Oréal,Airbus,Sanof
 const HOT = {us: ["FR0011871110", "FR0013412269"], eu: ["LU1829219390", "LU1834988518", "LU1834983550"], jp: [], em: ["FR0013412012", "FR0011871078"]};
 const WANTED = [0, 0.5, 0.7, 0.8, 0.85];                          // part totale donnée à 1, 2, 3, 4 envies et plus
 
+/* La vision complète. Un plafond (« 20 % max ») mélange le portefeuille sans ce thème et celui qui l'ignore, juste
+   ce qu'il faut pour l'atteindre ; une envie chiffrée (« 30 % ») est ajustée jusqu'à tomber dessus. */
 function build(vis, held, amount) {
-  const on = Object.keys(vis.t).map(k => ({t: themeOf(k), s: vis.t[k]})).filter(x => x.t), want = on.filter(x => x.s > 0).map(x => x.t), avoid = on.filter(x => x.s < 0).map(x => x.t);
-  const bad = a => avoid.reduce((s, t) => s + Math.max(t.x(a), t.swap && ["FR0013412038", "FR0013380607"].includes(a.id) ? 0.03 : 0), 0), risk = RISKS[vis.risk], lines = new Map();
-  const sect = avoid.some(t => THEMES[1][1].includes(t)), out0 = a => sect && bad(a) > 0.02;     // un secteur évité ne doit pas rester caché dans un ETF large d'Europe ou de France
+  const on = Object.keys(vis.t).map(k => ({t: themeOf(k), s: vis.t[k], q: vis.q[k]})).filter(x => x.t), want = on.filter(x => x.s > 0), aim = want.filter(x => x.q != null), caps = on.filter(x => x.s < 0).concat(aim), zone = t => THEMES[0][1].includes(t), share = new Map(aim.map(x => [x.t.k, zone(x.t) ? x.q : 0]));
+  const base = avoid => compose(want.map(x => ({t: x.t, u: share.get(x.t.k)})), avoid, RISKS[vis.risk], vis.only, held, amount);
+  const mixed = (i, avoid) => {
+    if (i === caps.length) return base(avoid);
+    const {t, q, s} = caps[i], A0 = z => mixed(i + 1, avoid.concat({t, z, rest: s > 0})); if (!q) return A0();
+    const B = mixed(i + 1, avoid), eB = expoTo(t, B.st); if (eB <= q + (s > 0 ? 0.015 : 0.002)) return B;
+    if (s > 0 && zone(t)) return A0();                          // une envie chiffrée suffit : la diversification n'en rajoute pas
+    if (!zone(t)) {                            // un secteur : on remplace l'ETF large d'une zone, puis d'une autre, jusqu'à passer sous le plafond
+      const z = ACT.filter(k => refOf(k)).sort((x, y) => t.x(refOf(y)) * B.st.z[y] - t.x(refOf(x)) * B.st.z[x]);
+      for (let k = 1; k <= z.length; k++) { const P = A0(z.slice(0, k)); if (expoTo(t, P.st) <= q + 0.002) return P; }
+      return A0();
+    }
+    const A1 = A0(), eA = expoTo(t, A1.st); if (eA >= q) return A1;
+    const l = (eB - q) / (eB - eA), m = new Map(); [[A1, l], [B, 1 - l]].forEach(([P, k]) => P.lines.forEach(x => { const y = m.get(x.a.id); if (y) { y.w += x.w * k; x.why.forEach(w => { if (!y.why.includes(w)) y.why.push(w); }); } else m.set(x.a.id, {a: x.a, w: x.w * k, why: x.why.slice()}); }));
+    return folio([...m.values()], A1.no.filter(x => B.no.includes(x)));
+  };
+  let out, best = Infinity; const room = Math.max(0.5, 1 - 0.15 * (want.length - aim.length));      // les envies sans pourcentage gardent une place
+  for (let k = 0; k < 8; k++) {
+    const P = mixed(0, []), gap = x => P.no.includes(x.t) ? 0 : x.q - expoTo(x.t, P.st), e = aim.reduce((m, x) => m + Math.abs(gap(x)), 0); if (e < best - 0.001) { best = e; out = P; }
+    let off = 0; aim.forEach(x => { const d = gap(x), a = share.get(x.t.k), u = Math.max(0, Math.min(1, a + d * (d > 0 && RISKS[vis.risk].vol ? 1.6 : 1))); if (Math.abs(u - a) > 0.004) off = 1; share.set(x.t.k, u); });
+    const tot = [...share.values()].reduce((m, x) => m + x, 0); if (tot > room && want.length > aim.length) share.forEach((x, k) => share.set(k, x * room / tot));
+    if (!off) break;
+  }
+  return Object.assign(out, {on});
+}
+function folio(lines, no) {
+  const out = lines.filter(x => x.w >= 0.015), s = out.reduce((q, x) => q + x.w, 0); out.forEach(x => { x.w /= s; });
+  return {lines: out.sort((x, y) => y.w - x.w), no, st: measure(new Map(out.map(x => [x.a.id, x.w * 1e4])))};
+}
+/* un portefeuille pour des envies {t, u: part imposée ou rien} et des thèmes évités {t, z: zones concernées, rest: seulement hors des envies} */
+function compose(wants, avoid, risk, only, held, amount) {
+  const want = wants.map(x => x.t);
+  let cur = null;                                               // zone en train d'être remplie (aucune : les envies)
+  const now = () => avoid.filter(x => x.z ? x.z.includes(cur) : cur || !x.rest).map(x => x.t);
+  const bad = a => now().reduce((s, t) => s + Math.max(t.x(a), t.swap && ["FR0013412038", "FR0013380607"].includes(a.id) ? 0.03 : 0), 0), lines = new Map();
+  const sect = () => now().some(t => !THEMES[0][1].includes(t)), out0 = a => sect() && bad(a) > 0.02;     // un secteur évité ne doit pas rester caché dans un ETF large d'Europe ou de France
   const own = a => (held && [...held.keys()].map(id => BY.get(id)).find(b => b && b.fam === a.fam && b.k === a.k)) || a;     // une part du même indice déjà détenue suffit
   const live = l => l.map(id => BY.get(id)).filter(a => a && PX(a) && !a.stale);
   const put = (a, w, why) => { a = own(a); const x = lines.get(a.id); if (x) { x.w += w; if (!x.why.includes(why)) x.why.push(why); } else lines.set(a.id, {a, w, why: [why]}); };
   const LIM = 0.12, clean = (l, max) => { const s = l.slice().sort((x, y) => bad(x) - bad(y)); return l.find(a => bad(a) <= LIM) || (s[0] && bad(s[0]) <= max ? s[0] : null); }, no = [];
   // une zone sans le secteur évité : ses autres secteurs, séparément
-  const bricks = (k, ref) => { if (!sect || !BRICKS[k] || !ref || bad(ref) <= (k === "us" ? 0.04 : 0.02)) return null; const l = live(BRICKS[k]).filter(a => bad(a) <= 0.02).slice(0, amount < 6000 ? 3 : 5); return l.length > 1 ? l : null; };
+  const bricks = (k, ref) => { if (!sect() || !BRICKS[k] || !ref || bad(ref) <= (k === "us" ? 0.04 : 0.02)) return null; const l = live(BRICKS[k]).filter(a => bad(a) <= 0.02).slice(0, amount < 6000 ? 3 : 5); return l.length > 1 ? l : null; };
   const few = (l, w) => l.slice(0, Math.max(1, Math.floor(w * (risk.vol ? risk.vol / 0.125 : 1) / 0.05)));                                         // pas de ligne minuscule
   // les envies
-  const units = want.map(t => t.title && BY.get(t.k).k === "act" ? 0.3 : 1), nW = units.reduce((s, x) => s + x, 0), i = Math.min(4, nW), W = !want.length ? 0 : vis.only ? 1 : WANTED[Math.floor(i)] + (i - Math.floor(i)) * ((WANTED[Math.ceil(i)] || 0.85) - WANTED[Math.floor(i)]);
+  const units = want.map(t => t.title && BY.get(t.k).k === "act" ? 0.3 : 1), nW = units.reduce((s, x) => s + x, 0), i = Math.min(4, nW), auto = !want.length ? 0 : WANTED[Math.floor(i)] + (i - Math.floor(i)) * ((WANTED[Math.ceil(i)] || 0.85) - WANTED[Math.floor(i)]);
+  const set = wants.reduce((s, x) => s + (x.u || 0), 0), over = Math.max(1, set), nA = units.reduce((s, x, k) => s + (wants[k].u == null ? x : 0), 0), free = Math.max(0, 1 - set / over), each = nA ? (only ? free : Math.min(free, auto * nA / nW)) / nA : 0;
+  const part = wants.map((x, k) => x.u != null ? x.u / over : units[k] * each), W = part.reduce((s, x) => s + x, 0);
   let lost = 0;
   want.forEach((t, k) => {
-    const w = W * units[k] / nW, others = avoid.filter(o => o !== t), ok = clean(live(t.cars), LIM);
+    const w = part[k], others = now().filter(o => o !== t), ok = clean(live(t.cars), LIM);
+    if (w < 0.001) return;
     const br = bricks(t.k, live(t.cars)[0]); if (br) return few(br, w).forEach((a, i, l) => put(a, w / l.length, t.n));
     if (ok && !(t.k === "fr" && out0(ok))) return put(ok, w, t.n);
     // pas d'ETF propre : les plus grosses actions du thème, sans celles qu'on évite
@@ -206,11 +244,12 @@ function build(vis, held, amount) {
   });
   // le reste, réparti entre les zones
   const rest = 1 - W + lost;
-  if (rest > 0.001) {
-    let z = ACT.map(k => { const ref = live(BASE[k])[0], hot = risk.hot && live(HOT[k]).find(a => bad(a) <= LIM), as = hot ? [hot] : bricks(k, ref) || [clean(live(BASE[k]), 0.2)].filter(Boolean); return as.length ? {k, as, a: as[0], hot} : null; }).filter(Boolean);
+  if (rest > 0.001 && only && want.length > no.length) put(refOf("cash"), rest, "Sécurité");
+  else if (rest > 0.001) {
+    let z = ACT.map(k => { cur = k; const ref = live(BASE[k])[0], hot = risk.hot && live(HOT[k]).find(a => bad(a) <= LIM), as = hot ? [hot] : bricks(k, ref) || [clean(live(BASE[k]), 0.2)].filter(Boolean); return as.length ? {k, as, a: as[0], hot} : null; }).filter(Boolean);
     if (risk.hot && z.filter(x => x.hot).length > 1) z = z.filter(x => x.hot);              // offensif : seulement les zones qui bougent le plus
     if (z.length) { const got = {}; ACT.forEach(k => { got[k] = [...lines.values()].reduce((q, x) => q + x.w * zoneMix(x.a)[k], 0); });       // ce que les envies couvrent déjà
-      const n = equalRiskOf(z.map(x => x.a)).map((x, k) => x * (1 - bad(z[k].a))), w = n.map((x, k) => Math.max(0, x - got[z[k].k])), s = w.reduce((q, x) => q + x, 0), use = s > 0.001 ? w : n, u = use.reduce((q, x) => q + x, 0);
+      const n = equalRiskOf(z.map(x => x.a)).map((x, k) => { cur = z[k].k; return x * (1 - bad(z[k].a)); }), w = n.map((x, k) => Math.max(0, x - got[z[k].k])), s = w.reduce((q, x) => q + x, 0), use = s > 0.001 ? w : n, u = use.reduce((q, x) => q + x, 0);
       z.forEach((x, k) => { const w = rest * use[k] / u; if (w > 0.001) few(x.as, w).forEach((a, i, l) => put(a, w / l.length, "Diversification")); }); }
     else put(refOf("cash"), rest, "Sécurité");
   }
@@ -219,8 +258,7 @@ function build(vis, held, amount) {
     const m = measure(new Map([...lines.values()].map(x => [x.a.id, x.w * 1e4]))), e = Math.min(1, risk.vol / m.vol);
     lines.forEach(x => { x.w *= e; }); if (e < 0.995) put(refOf("cash"), 1 - e, "Sécurité");
   }
-  const out = [...lines.values()].filter(x => x.w >= 0.012), s = out.reduce((q, x) => q + x.w, 0); out.forEach(x => { x.w /= s; });
-  return {lines: out.sort((x, y) => y.w - x.w), on, no, st: measure(new Map(out.map(x => [x.a.id, x.w * 1e4])))};
+  return folio([...lines.values()], no);
 }
 
 /* ---------- les ordres pour y aller ----------
@@ -278,7 +316,7 @@ function toOrders(goal, ctx) {
   let cash = budget;
   goal.forEach(({a, want}) => {
     const h = held.get(a.id); if (!h) return;
-    const px = PX(a), extra = h.value - want; if (extra < Math.max(FEES.minBuy, 0.02 * V)) return;
+    const px = PX(a), extra = h.value - want; if (extra < Math.max(FEES.minBuy, 0.01 * V)) return;
     const n = want < px ? h.q : Math.min(h.q, Math.floor(extra / px + 1e-9)); if (!(n > 0)) return;
     const amt = n * px, fee = sellFee(a, amt);
     orders.push({k: "V", a, n, amt, fee}); cash += amt - fee; after.set(a.id, Math.max(0, h.value - amt));

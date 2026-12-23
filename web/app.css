@@ -295,6 +295,18 @@ input[type=range]{accent-color:var(--acc)}
 .lgd{display:flex;gap:18px;margin-top:14px;color:var(--muted);font-size:14px}
 .lgd i{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;font-style:normal;font-weight:700;color:#fff;margin-right:8px}
 .lgd .yes,.ch.yes{background:#1f7a5a} .lgd .no,.ch.no{background:#a83846}
+.picks2{margin-top:14px;border-top:1px solid var(--line)}
+.pk3{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto 26px;gap:10px;align-items:center;min-height:52px;border-bottom:1px solid var(--line)}
+.pk3 > i{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;font-style:normal;font-weight:700;color:#fff}
+.pk3 > .yes{background:#1f7a5a} .pk3 > .no{background:#a83846}
+.pk3 .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk3 .w{color:var(--muted);font-size:14px}
+.stp{display:flex;align-items:center;background:var(--bg);border-radius:9px;padding:3px}
+.stp button{border:0;border-radius:7px;background:var(--card2);width:34px;height:34px;font-size:18px;line-height:1;padding:0}
+.stp button:hover{background:#323a44}
+.stp input{width:38px;border:0;background:none;color:var(--ink);text-align:right;font-weight:600;font-size:16px;outline:none;padding:0}
+.stp em{font-style:normal;color:var(--muted);margin:0 8px 0 3px}
+.stp:focus-within{outline:1px solid var(--acc)}
 .chs{display:flex;flex-wrap:wrap;gap:8px}
 .ch{border:0;border-radius:9px;background:var(--card2);color:var(--ink);padding:0 13px;min-height:38px;font-size:15px;font-weight:500;transition:background-color .15s}
 .ch:hover{background:#2c333c}
@@ -307,6 +319,7 @@ input[type=range]{accent-color:var(--acc)}
 .goals{display:flex;flex-wrap:wrap;gap:8px 28px;margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid var(--line)}
 .goals b{display:block;font-size:14px;font-weight:500;color:var(--muted)}
 .goals span{color:var(--faint);font-size:15px}
+.goals small{display:block;color:var(--muted);font-size:13px}
 .goals em{font-style:normal;color:var(--ink);font-size:22px;font-weight:600}
 .fl2{display:grid;grid-template-columns:minmax(0,250px) minmax(40px,1fr) 46px;gap:16px;align-items:center;padding:8px 0}
 .fl2 .link{text-decoration:none;font-weight:500} .fl2 .link:hover{text-decoration:underline}

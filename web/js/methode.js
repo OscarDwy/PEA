@@ -4,8 +4,8 @@ RENDER.met = function () {
   const w = equalRiskOf(ZKEYS.map(z => refOf(z))), zs = ZKEYS.map((z, i) => [z, w[i]]).sort((x, y) => y[1] - x[1]), row = (l, h) => `<section><h2>${l}</h2><div>${h}</div></section>`;
   $("met").innerHTML = `<div class="wrap metw"><h1>Méthode</h1>
     ${row("Exposition", "Pays, secteurs et entreprises réels derrière chaque ETF")}
-    ${row("Je veux", "50 % du portefeuille pour une envie, 70 % pour deux, 80 % pour trois, 85 % au-delà. Une action pèse trois fois moins")}
-    ${row("J'évite", "Marchés : 0 %. Secteurs : l'ETF large est remplacé par ses autres secteurs, ou par de grandes actions françaises")}
+    ${row("Je veux", "Le pourcentage choisi. Sinon 50 % du portefeuille pour une envie, 70 % pour deux, 80 % pour trois, 85 % au-delà. Une action pèse trois fois moins")}
+    ${row("Je limite", "Jamais plus que le maximum choisi, 0 % par défaut. Secteurs : l'ETF large est remplacé par ses autres secteurs, ou par de grandes actions françaises")}
     ${row("Le reste", `Même risque dans chaque zone, sur 3 ans de cours
       <table class="tb num"><thead><tr><th>Zone</th><th class="r">Volatilité</th><th class="r">Poids</th><th>ETF</th></tr></thead><tbody>
       ${zs.map(([z, x]) => `<tr><td>${ZONES[z]}</td><td class="r">${pctAbs(sdOf(fill(refOf(z))), 1)}</td><td class="r">${pctAbs(x, 0)}</td><td class="nm"><button class="link" data-open="${refOf(z).id}">${esc(nick(refOf(z)))}</button> <small>${esc(refOf(z).ticker)}</small></td></tr>`).join("")}</tbody></table>`)}

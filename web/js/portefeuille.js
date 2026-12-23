@@ -47,7 +47,7 @@ function loadDemo() {
     const k = t0 - a.w0, px = k >= 0 ? PX(a) * a.w[k] / a.w[a.w.length - 1] : PX(a);
     S.tx.push({u: uid(), k: "A", d: d0, id, q: Math.max(1, Math.round(amt / px)), p: +px.toFixed(3), f: 0});
   });
-  S.demo = true; S.set.add = 3000; S.vis = VIS0(); S.vis.t = {us: -1, fr: 1}; save();
+  S.demo = true; S.set.add = 3000; S.vis = VIS0(); S.vis.t = {us: -1, fr: 1}; S.vis.q = {us: 0.2}; save();
 }
 
 /* ---------- répartition par zone, pays, secteur ou entreprise ---------- */
