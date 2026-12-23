@@ -23,7 +23,7 @@ const FR = {"information technology": "Technologie", "technology": "Technologie"
   "ireland": "Irlande", "austria": "Autriche", "greece": "Grèce", "australia": "Australie", "singapore": "Singapour", "mexico": "Mexique", "south africa": "Afrique du Sud",
   "saudi arabia": "Arabie saoudite", "united arab emirates": "Émirats arabes unis", "poland": "Pologne", "turkey": "Turquie", "indonesia": "Indonésie", "thailand": "Thaïlande",
   "malaysia": "Malaisie", "israel": "Israël", "new zealand": "Nouvelle-Zélande", "chile": "Chili", "kuwait": "Koweït", "hungary": "Hongrie", "czech republic": "Tchéquie",
-  "egypt": "Égypte", "colombia": "Colombie", "peru": "Pérou"};
+  "egypt": "Égypte", "colombia": "Colombie", "peru": "Pérou", "uae": "Émirats arabes unis", "luxembourg": "Luxembourg", "slovakia": "Slovaquie", "cayman island": "Îles Caïmans", "supranationals": "Autres", "": "Autres"};
 const frName = n => FR[String(n || "").toLowerCase()] || n;
 A.forEach(a => {
   ["sectors", "countries"].forEach(f => { a[f] = (a[f] || []).map(([n, w]) => [frName(n), w]); });
@@ -32,8 +32,8 @@ A.forEach(a => {
 });
 
 /* Couleurs des séries (palette validée pour fond sombre et daltonisme, ordre fixe) */
-const SER = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9", "#e66767"];
-const GREY = "#7d8896";
+const SER = ["#f0c04a", "#7f9bf5", "#7fcfae", "#e59bb0", "#e07a5f", "#b199dc", "#6fb6c4", "#c9ccc4"];
+const GREY = "#8a918c";
 
 /* ---------- formats ---------- */
 const nf = (v, d) => v.toLocaleString("fr-FR", {minimumFractionDigits: d, maximumFractionDigits: d});
@@ -52,7 +52,6 @@ const dmy = d => d ? d.split("-").reverse().join("/") : "";
 const short = n => n.replace(/^Amundi\s+(IS\s+)?/i, "").replace(/\s+UCITS ETF/i, "").replace(/\s+-\s+/g, " ").replace(/\s+/g, " ").trim();
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const dayOf = iso => Math.floor(Date.parse(iso + "T00:00:00Z") / 864e5);
-const dateOfDay = d => new Date(d * 864e5).toLocaleDateString("fr-FR", {timeZone: "UTC"});
 const $ = id => document.getElementById(id);
 
 const TIP = {
@@ -68,18 +67,7 @@ const TIP = {
   lo52: "Écart entre le dernier prix et le plus bas des 52 dernières semaines.",
   ath: "Écart entre le dernier prix et le plus haut de l'historique disponible.",
   ma200: "Écart avec la moyenne des 200 derniers jours de cotation. Positif : le prix est au-dessus de sa tendance de fond.",
-  corr: "Corrélation sur un an, de −1 à 1. Proche de 1, les deux titres montent et baissent ensemble et se diversifient peu.",
-  terpf: "Moyenne des TER pondérée par le poids de chaque ligne (0 pour une action), et coût annuel correspondant.",
-  dep: "Total versé sur le PEA. Le PEA 18-25 ans est plafonné à 20 000 € de versements.",
-  rf: "Taux sans risque : ce que rapporte un placement sans risque en euros (€STR). Par défaut, la moyenne sur la période choisie. Tu peux saisir ta propre valeur.",
-  solid: "Le même achat, évalué sur 1, 3 et 5 ans. Une proposition solide améliore l'objectif sur chaque période disponible, pas seulement sur celle choisie.",
-  twr: "Performance réelle de tes placements, corrigée de l'effet des versements (méthode pondérée par le temps).",
-  pru: "Prix de revient unitaire : prix moyen payé pour une part, frais compris.",
-  hist: "Période passée sur laquelle sont mesurés le rendement, la volatilité et le Sharpe qui servent au classement.",
-  crit: "Tes règles personnelles : pays ou secteurs à éviter ou à limiter, titres à écarter. Elles s'appliquent à toutes les propositions du site.",
-  dist: "Part du portefeuille qu'il faudrait déplacer pour coller exactement à ta cible. 0 % : tu y es.",
-  ret: "Rendement moyen des 3 dernières années, corrigé pour ne pas surestimer les titres qui ont monté par chance (méthode de Bayes-Stein). Une estimation, pas une promesse.",
-  bad: "La baisse à laquelle s'attendre environ une année sur vingt : 1,65 fois la volatilité. Une estimation, pas un plancher."
+  corr: "Corrélation sur un an, de −1 à 1. Proche de 1, les deux titres montent et baissent ensemble et se diversifient peu."
 };
 const q = (k, right) => `<span class="q${right ? " tipr" : ""}" data-tip="${TIP[k]}">?</span>`;
 
@@ -90,13 +78,16 @@ const DEFAULTS = () => ({
   v: 2, favs: [], tx: [],
   target: [],                                                   // ma cible : [{id, w}] (w en %)
   sc: {list: [{name: "Scénario 1", lines: [], init: false}], active: 0},
-  set: {rf: null, add: 500, win: 3, stocks: false, sells: false, crit: CRIT0(),
-    method: "sharpe", slider: null, locks: [], cap: 0.4, maxNew: 3, moreOpen: false}
+  set: {rf: null, add: 500, sells: false, crit: CRIT0(),
+    locks: [], prof: {dd: 0.3, h: 3, us: 0.4, conv: []}}
 });
 /* complète un état lu (navigateur ou fichier importé) avec les réglages apparus depuis */
 function normalize(s) {
   const def = DEFAULTS();
   s.set = Object.assign(def.set, s.set || {});
+  s.set.prof = Object.assign({dd: 0.3, h: 3, us: 0.4, conv: []}, s.set.prof || {});
+  s.set.prof.h = Math.max(0, Math.min(3, s.set.prof.h | 0)); s.set.prof.conv = (s.set.prof.conv || []).filter(c => c && c.id && c.w > 0);
+  s.set.locks = s.set.locks || [];
   s.set.crit = Object.assign(CRIT0(), s.set.crit || {});
   s.set.crit.rules = (s.set.crit.rules || []).filter(r => r && r.n && (r.f === "countries" || r.f === "sectors"));
   s.set.crit.excl = s.set.crit.excl || [];
@@ -143,16 +134,6 @@ const FEES = {
 };
 const buyFee = (a, amt) => a.free ? 0 : FEES.std(amt);
 const sellFee = (a, amt) => FEES.std(amt);
-/* plus grand nombre de parts achetables avec ce budget, frais compris (0 si l'ordre minimum n'est pas atteint) */
-function fit(a, cash) {
-  const p = PX(a);
-  if (!p || cash < FEES.minBuy) return null;
-  let n = Math.floor(cash / p + 1e-9);
-  while (n > 0 && n * p + buyFee(a, n * p) > cash + 1e-9) n--;
-  if (n <= 0 || n * p < FEES.minBuy - 1e-9) return null;
-  const amt = n * p;
-  return {a, n, amt, fee: buyFee(a, amt)};
-}
 
 /* ---------- portefeuille déduit du journal d'opérations ---------- */
 function portfolio(tx) {
@@ -176,7 +157,6 @@ function portfolio(tx) {
   const cost = rows.reduce((s, r) => s + r.cost, 0);
   return {rows, total, cost, pnl: total - cost, dep, hasDep, fees, cash: hasDep ? Math.max(0, Math.round(cash * 100) / 100) : 0};
 }
-const itemsOf = rows => rows.map(r => [r.a, r.w]);
 
 /* ==========================================================================
    Moteur : rendements hebdomadaires, moyennes, covariances, Sharpe
@@ -245,31 +225,6 @@ function astats(a, years) {
   if (!_ast.has(k)) _ast.set(k, maxWeeks(a) >= WIN[years] ? pstats([[a, 1]], years) : null);
   return _ast.get(k);
 }
-/* Indice base 100 d'un portefeuille à poids constants, à partir de la semaine t0 (ou du début de l'historique commun) */
-function pseries(items, t0) {
-  items = items.filter(x => x[1] > 0);
-  const tw = items.reduce((s, x) => s + x[1], 0);
-  if (!items.length || !tw) return [];
-  const s = Math.max(t0 || 0, ...items.map(x => x[0].w0));
-  const out = [[s, 100]];
-  let v = 100;
-  for (let t = s + 1; t < T; t++) {
-    let r = 0;
-    for (const [a, w] of items) r += w / tw * RET[a.i][t];
-    v *= 1 + r; out.push([t, v]);
-  }
-  return out;
-}
-function seriesStats(ser) {
-  if (ser.length < 3) return {};
-  const v = ser.map(p => p[1]), yrs = (ser[ser.length - 1][0] - ser[0][0]) / 52.18;
-  let pk = v[0], mdd = 0;
-  v.forEach(x => { pk = Math.max(pk, x); mdd = Math.min(mdd, x / pk - 1); });
-  const cum = v[v.length - 1] / v[0] - 1;
-  const r = v.slice(1).map((x, i) => x / v[i] - 1), m = r.reduce((s, x) => s + x, 0) / r.length;
-  const sd = r.length > 4 ? Math.sqrt(r.reduce((s, x) => s + (x - m) * (x - m), 0) / (r.length - 1)) : null;
-  return {cum, ann: yrs >= 0.9 ? Math.pow(1 + cum, 1 / yrs) - 1 : null, mdd, vol: sd != null ? sd * Math.sqrt(52) : null};
-}
 const weekAt = day => { let lo = 0, hi = T - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (DATA.weeks[m] < day) lo = m + 1; else hi = m; } return lo; };
 const weekMs = t => DATA.weeks[t] * 864e5;
 function corrOf(a, b) {
@@ -278,58 +233,6 @@ function corrOf(a, b) {
   const M = moments(W), d = Math.sqrt(M.cov[a.i * N + a.i] * M.cov[b.i * N + b.i]);
   return d > 0 ? M.cov[a.i * N + b.i] / d : null;
 }
-/* expositions agrégées : field = "sectors" | "countries" | "top10" */
-function expo(items, field) {
-  const m = new Map(), tw = items.reduce((s, x) => s + x[1], 0) || 1;
-  items.forEach(([a, w]) => (a[field] || []).forEach(([n, x]) => m.set(n, (m.get(n) || 0) + w / tw * x)));
-  return [...m.entries()].sort((x, y) => y[1] - x[1]);
-}
-const hhi = rows => { const t = rows.reduce((s, r) => s + r[1], 0); return t ? rows.reduce((s, r) => s + (r[1] / t) * (r[1] / t), 0) : null; };
-const topOf = rows => { const t = rows.reduce((s, r) => s + r[1], 0); return rows.length && t ? [rows[0][0], rows[0][1] / t] : null; };
-const topF = t => t ? `${esc(t[0])} ${pctAbs(t[1], 0)}` : "–";
-
-/* ---------- critères personnels : pays et secteurs plafonnés, titres écartés ---------- */
-const NAMES = {countries: [], sectors: []};                    // noms proposés, les plus présents d'abord
-["countries", "sectors"].forEach(f => {
-  const m = new Map();
-  A.forEach(a => (a[f] || []).forEach(([n, w]) => m.set(n, (m.get(n) || 0) + w * (a.k === "etf" ? 1 : 0.02))));
-  NAMES[f] = [...m.entries()].sort((x, y) => y[1] - x[1]).map(x => x[0]).filter(n => n !== "Autres" && n !== "Liquidités");
-});
-const CRIT_TOL = 0.03;                                         // « aucun » tolère 3 % : poussières d'indice
-const shareOf = (a, f, n) => { const rows = a[f]; if (!rows || !rows.length) return null; const x = rows.find(r => r[0] === n); return x ? x[1] : 0; };
-function critCtx(crit) {
-  crit = crit || S.set.crit;
-  const rules = (crit.rules || []).filter(r => r.n), caps = rules.filter(r => r.cap > 0), memo = new Map();
-  const excl = new Set((crit.excl || []).map(id => BY.get(id)).filter(Boolean).map(a => a.fam));    // un titre écarté l'est avec les autres parts du même indice
-  /* raison pour laquelle un titre est écarté des propositions, ou null */
-  const why = a => {
-    if (excl.has(a.fam)) return "excl";
-    if (a.k === "etf") {
-      if (crit.noTheme && (a.cat === "Sectoriel" || a.cat === "Thématique")) return "type";
-      if (crit.accOnly && a.type !== "Acc") return "type";
-      if (crit.terMax != null && a.ter > crit.terMax + 1e-9) return "frais";
-    }
-    for (const r of rules) {
-      const x = shareOf(a, r.f, r.n);
-      if (x == null) return "inconnu";
-      if (!(r.cap > 0) && x > CRIT_TOL) return "regle";
-    }
-    return null;
-  };
-  /* part de chaque plafond dans un titre */
-  const ex = a => { let v = memo.get(a.id); if (!v) { v = caps.map(r => shareOf(a, r.f, r.n) || 0); memo.set(a.id, v); } return v; };
-  /* le portefeuille après achat respecte les plafonds, ou ne s'en éloigne pas davantage */
-  const capsOK = (hold, lines) => {
-    if (!caps.length) return true;
-    let V0 = 0, V = 0; const H = caps.map(() => 0), X = caps.map(() => 0);
-    hold.forEach(h => { V0 += h.value; ex(h.a).forEach((x, r) => { H[r] += h.value * x; }); });
-    V = V0; lines.forEach(l => { V += l.amt; ex(l.a).forEach((x, r) => { X[r] += l.amt * x; }); });
-    return caps.every((r, i) => { const af = (H[i] + X[i]) / V, bf = V0 > 0 ? H[i] / V0 : 0; return af <= r.cap + 1e-9 || af <= bf + 1e-9; });
-  };
-  return {crit, rules, caps, why, ex, capsOK, active: rules.length > 0 || excl.size > 0 || !!crit.noTheme || !!crit.accOnly || crit.terMax != null};
-}
-const ruleShare = (items, r) => { const t = items.reduce((s, x) => s + x[1], 0) || 1; return items.reduce((s, [a, w]) => s + w / t * (shareOf(a, r.f, r.n) || 0), 0); };
-const capLabel = r => r.cap > 0 ? `${r.n} ${nf(r.cap * 100, 0)}\u00a0% max` : `Sans ${r.n}`;
 
 /* ---------- historiques quotidiens, chargés à la demande ---------- */
 const _hist = new Map(), _wait = new Map();
@@ -356,14 +259,14 @@ function loadHist(a) {
    Éléments d'interface partagés
    ========================================================================== */
 const charts = {};
-Chart.defaults.color = "#8b97a6";
-Chart.defaults.borderColor = "rgba(42,51,64,.9)";
-Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-Chart.defaults.font.size = 11;
+Chart.defaults.color = "#a5aba6";
+Chart.defaults.borderColor = "rgba(52,58,55,.9)";
+Chart.defaults.font.family = "Hanken Grotesk, system-ui, sans-serif";
+Chart.defaults.font.size = 12;
 Chart.defaults.plugins.legend.labels.boxWidth = 10;
 Chart.defaults.plugins.legend.labels.boxHeight = 10;
-Chart.defaults.plugins.tooltip.backgroundColor = "#0b0f14";
-Chart.defaults.plugins.tooltip.borderColor = "#2a3340";
+Chart.defaults.plugins.tooltip.backgroundColor = "#0b0d0c";
+Chart.defaults.plugins.tooltip.borderColor = "#3a403d";
 Chart.defaults.plugins.tooltip.borderWidth = 1;
 
 function killChart(key) { if (charts[key]) { charts[key].destroy(); delete charts[key]; } }
@@ -411,38 +314,12 @@ function barsHTML(rows, max) {
     <div class="track"><div class="fill" style="width:${Math.max(1, w / max * 100)}%"></div></div><div class="v num">${pctAbs(w)}</div></div>`).join("")
     || '<div class="muted">Non disponible</div>'}</div>`;
 }
-/* barre de répartition : entries = [[nom, poids]] (au plus 7, le reste regroupé) */
-function allocHTML(entries) {
-  let e = entries.filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]);
-  if (e.length > 7) { const rest = e.slice(6).reduce((s, x) => s + x[1], 0); e = e.slice(0, 6).concat([["Autres", rest]]); }
-  const col = (n, i) => n === "Autres" ? GREY : SER[i % SER.length];
-  return `<div class="alloc">${e.map(([n, w], i) => `<div style="flex:${Math.max(w, 0.004)};background:${col(n, i)}" title="${esc(n)} : ${pctAbs(w)}">${w >= 0.09 ? pctAbs(w, 0) : ""}</div>`).join("")}</div>
-    <div class="legend">${e.map(([n, w], i) => `<div class="li"><i style="background:${col(n, i)}"></i><span title="${esc(n)}">${esc(n)}</span><b class="num">${pctAbs(w)}</b></div>`).join("")}</div>`;
-}
-function corrColor(c) { if (c == null) return "transparent"; const x = Math.max(0, Math.min(1, (c - 0.3) / 0.7)); return `rgba(57,135,229,${(0.08 + 0.6 * x).toFixed(2)})`; }
+function corrColor(c) { if (c == null) return "transparent"; const x = Math.max(0, Math.min(1, (c - 0.3) / 0.7)); return `rgba(240,192,74,${(0.08 + 0.6 * x).toFixed(2)})`; }
 function corrTable(list) {
   return `<div style="overflow:auto"><table class="corr"><tr><th></th>${list.map(a => `<th title="${esc(a.name)}">${esc(a.ticker || short(a.name).slice(0, 8))}</th>`).join("")}</tr>
     ${list.map((a, i) => `<tr><th class="rh" title="${esc(a.name)}">${esc(short(a.name)).slice(0, 24)} <span class="muted">${esc(a.ticker || "")}</span></th>${list.map((b, j) => {
       const c = i === j ? null : corrOf(a, b);
       return `<td class="num" style="background:${i === j ? "var(--card2)" : corrColor(c)}">${i === j ? "–" : num(c)}</td>`; }).join("")}</tr>`).join("")}</table></div>`;
-}
-/* alertes de diversification pour un ensemble de lignes [{a, w}] */
-function diversAlerts(rows) {
-  const out = [], items = rows.map(r => [r.a, r.w]);
-  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
-    const x = rows[i].a, y = rows[j].a, c = corrOf(x, y);
-    if (x.fam === y.fam) out.push(["w", `<b>${esc(short(x.name))}</b> et <b>${esc(short(y.name))}</b> suivent le même indice : ils font doublon.`]);
-    else if (c != null && c >= 0.95) out.push(["w", `<b>${esc(short(x.name))}</b> et <b>${esc(short(y.name))}</b> évoluent presque à l'identique (corrélation ${num(c)}) : ils se diversifient très peu.`]);
-  }
-  const c = topOf(expo(items, "countries")), s = topOf(expo(items, "sectors"));
-  if (c && c[1] > 0.5) out.push(["w", `Plus de la moitié du portefeuille dépend d'un seul pays : <b>${esc(c[0])}</b> (${pctAbs(c[1], 0)}).`]);
-  if (s && s[1] > 0.3) out.push(["w", `Le secteur <b>${esc(s[0])}</b> pèse ${pctAbs(s[1], 0)} du portefeuille.`]);
-  const big = rows.find(r => r.w > 0.8 && rows.length > 1);
-  if (big) out.push(["", `<b>${esc(short(big.a.name))}</b> représente ${pctAbs(big.w, 0)} du portefeuille.`]);
-  const noPea = rows.filter(r => r.a.pea === false);
-  if (noPea.length) out.push(["w", `${noPea.map(r => `<b>${esc(short(r.a.name))}</b>`).join(", ")} : non éligible au PEA.`]);
-  if (!out.length) out.push(["ok", "Aucun doublon ni concentration marquée."]);
-  return out.map(([k, t]) => `<div class="alert ${k}">${t}</div>`).join("");
 }
 
 /* ---------- sélecteur de titre (champ de recherche avec liste) ---------- */
@@ -453,9 +330,9 @@ function pickerHTML(cur, ph) {
 function bindPicker(root, onPick, filter) {
   const inp = root.querySelector("input"), list = root.querySelector(".picklist");
   const show = () => {
-    const s = inp.value.trim().toLowerCase();
+    const s = inp.value.trim().toLowerCase(), rank = a => a.name.toLowerCase().includes(s) || a.ticker.toLowerCase() === s ? 0 : 1;   // le nom d'abord, puis les plus gros
     const items = A.filter(a => (!filter || filter(a)) && (!s || (a.name + " " + a.ticker + " " + a.isin + " " + (a.bench || "")).toLowerCase().includes(s)))
-      .sort((x, y) => (x.k === y.k ? 0 : x.k === "etf" ? -1 : 1) || x.name.localeCompare(y.name, "fr")).slice(0, 60);
+      .sort((x, y) => (x.k === y.k ? 0 : x.k === "etf" ? -1 : 1) || (s ? rank(x) - rank(y) || (y.aum || 0) - (x.aum || 0) : x.name.localeCompare(y.name, "fr"))).slice(0, 60);
     list.innerHTML = items.map(a => `<div data-id="${a.id}"><span>${esc(short(a.name))}</span><small>${esc(kindOf(a))} · ${esc(a.ticker)}</small></div>`).join("")
       || `<div class="none">Aucun résultat</div>`;
     list.hidden = false;
@@ -484,7 +361,7 @@ function closeAll() {
 $("veil").onclick = closeAll;
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeAll(); });
 let _toastT = null;
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(_toastT); _toastT = setTimeout(() => t.classList.remove("show"), 2600); }
+function toast(msg, ms) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(_toastT); _toastT = setTimeout(() => t.classList.remove("show"), ms || 2600); }
 
 /* ---------- onglets ---------- */
 let MODE = "explore";
@@ -493,7 +370,7 @@ function setMode(m) {
   MODE = m;
   document.body.className = "m-" + m;
   document.querySelectorAll("#modes .mode").forEach(b => b.classList.toggle("on", b.dataset.m === m));
-  ["explore", "pf", "an"].forEach(x => { $(x).hidden = x !== m; });
+  ["explore", "pf", "met"].forEach(x => { $(x).hidden = x !== m; });
   RENDER[m] && RENDER[m]();
   window.scrollTo(0, 0);
 }

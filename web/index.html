@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Mon PEA</title>
+<meta name="description" content="Vois ce que contient vraiment ton PEA, et comment mieux le répartir.">
 <link rel="stylesheet" href="app.css?v=__V__">
 </head>
 <body>
@@ -12,9 +13,9 @@
 <header class="top">
   <div class="brand">Mon PEA</div>
   <nav class="modes" id="modes" aria-label="Pages">
-    <button class="mode" data-m="explore">Découverte</button>
-    <button class="mode on" data-m="pf">Mon portefeuille</button>
-    <button class="mode" data-m="an">Analyse</button>
+    <button class="mode on" data-m="pf">Portefeuille</button>
+    <button class="mode" data-m="explore">Catalogue</button>
+    <button class="mode" data-m="met">Méthode</button>
   </nav>
   <input class="search" id="q" type="search" placeholder="Rechercher…" aria-label="Rechercher">
   <div class="chips" id="periods"></div>
@@ -83,7 +84,7 @@
 </div>
 
 <main class="page" id="pf" hidden></main>
-<main class="page" id="an" hidden></main>
+<main class="page" id="met" hidden></main>
 
 <div class="tray" id="tray">
   <div id="pills" class="pills"></div>
@@ -100,11 +101,10 @@
 
 <script src="vendor/chart.umd.js"></script>
 <script src="data/core.js?v=__V__"></script>
-<script src="data/risk.js?v=__V__"></script>
 <script src="js/core.js?v=__V__"></script>
+<script src="js/moteur.js?v=__V__"></script>
 <script src="js/explore.js?v=__V__"></script>
-<script src="js/portfolio.js?v=__V__"></script>
-<script src="js/risk.js?v=__V__"></script>
-<script src="js/plan.js?v=__V__"></script>
+<script src="js/portefeuille.js?v=__V__"></script>
+<script src="js/methode.js?v=__V__"></script>
 </body>
 </html>

@@ -1,23 +1,25 @@
 # Mon PEA
 
-Un site pour suivre mon PEA et décider quoi acheter : les ETF Amundi éligibles au PEA et les actions du SBF 120, avec leurs cours mis à jour chaque soir.
+Un site pour voir ce que contient vraiment un PEA et décider quoi acheter : les ETF Amundi éligibles au PEA et les actions du SBF 120, avec leurs cours mis à jour chaque soir.
 
-Trois onglets :
+https://oscardwy.github.io/PEA/
 
-- **Découverte** : tous les titres, avec filtres, fiches et comparateur.
-- **Mon portefeuille** : versements, achats, ventes, performance, et les ordres à passer pour un montant donné, en parts entières et frais compris.
-- **Analyse** : ce que le portefeuille contient vraiment, d'où vient son risque, et le backtest de la méthode.
+- **Portefeuille** : la carte des pays, secteurs et entreprises derrière les lignes, puis trois options adaptées à la personne, avec les ordres à passer.
+- **Catalogue** : tous les titres, avec filtres, fiches et comparateur.
+- **Méthode** : comment le site choisit, avec les chiffres du jour.
 
 Les positions restent dans le navigateur. Rien n'est envoyé à un serveur.
 
 ## La méthode
 
-Le site cherche le portefeuille qui rapporte le plus pour le risque choisi : le meilleur ratio de Sharpe, sous contraintes (parts entières, frais, lignes à garder, plafond par ligne). Un curseur parcourt la frontière efficiente, du plus protégé au plus rentable.
+1. Le site regarde à travers les ETF et additionne les expositions par zone : États-Unis, Europe, Japon, émergents.
+2. Il répartit les actions pour que chaque zone apporte la même part du risque (*equal risk contribution*, sur trois ans de rendements hebdomadaires), sous le maximum d'États-Unis choisi.
+3. Il ajoute du monétaire selon la baisse acceptée et l'horizon. La baisse est mesurée en rejouant le portefeuille en 2020 et en 2022.
+4. Il cherche les ordres qui rapprochent le plus le portefeuille de cette cible (moindres carrés sous contraintes, gradient projeté), puis les arrondit en parts entières, frais compris.
 
-- **Risque** : 5 ans de rendements hebdomadaires. Avec près de 200 titres pour 260 semaines, la matrice de corrélation brute est en grande partie du bruit. Elle est nettoyée par la théorie des matrices aléatoires : les valeurs propres qui tombent dans la bande de Marchenko-Pastur sont remplacées par leur moyenne (Laloux, Cizeau, Bouchaud et Potters, 1999). Les volatilités sont mesurées sur la dernière année.
-- **Rendements attendus** : moyenne des 3 dernières années, rapprochée de celle du portefeuille de variance minimale par l'estimateur de Bayes-Stein (Jorion, 1986), pour qu'un titre qui a monté par chance ne domine pas l'optimisation.
-- **Analyse** : pays, secteurs et entreprises derrière les ETF, facteurs de risque (vecteurs propres au-dessus du bruit) et vraie diversification (carré du ratio de diversification).
-- **Backtest** : la méthode est rejouée toutes les 4 semaines depuis 2019 avec les seules données connues à chaque date, et comparée à l'ancienne version (matrice et rendements bruts), à la variance minimale, à la répartition égale et à un ETF MSCI World seul.
+Le nombre de paris indépendants est le carré du ratio de diversification (Choueifaty et Coignard, 2008).
+
+Avant la création d'un ETF récent, le calcul utilise les ETF larges de ses zones.
 
 ## Lancer le site en local
 
@@ -33,6 +35,6 @@ Sur GitHub, le site est reconstruit chaque soir de semaine et publié sur GitHub
 
 ## Sources
 
-amundietf.fr pour les ETF, Yahoo Finance pour les cours et les actions, BCE pour le taux sans risque (€STR).
+amundietf.fr pour les ETF, Yahoo Finance pour les cours et les actions, BCE pour le taux sans risque (€STR). Polices Bricolage Grotesque et Hanken Grotesk, sous licence OFL.
 
 Ce site applique une méthode à des données passées. Ce n'est pas un conseil en investissement.

@@ -23,4 +23,4 @@ jobs:
           key: data-apercu
           restore-keys: data-
       - run: python etf_site.py
-      - run: tar cJ site/data/core.js site/data/risk.js | base64 -w 4000 | sed 's/^/B64 /'
+      - run: tar cJ site/data/core.js | base64 -w 4000 | sed 's/^/B64 /'
