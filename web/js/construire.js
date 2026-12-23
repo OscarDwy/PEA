@@ -7,7 +7,7 @@
 
 function renderVis() {
   $("vis").innerHTML = `<div class="wrap">${demoBar()}
-    <div class="board vis"><section class="box" id="wish"></section><div class="res"><section class="box" id="folio"></section><section class="box" id="todo"></section></div></div>${LEGAL}
+    <div class="board vis"><section class="box" id="wish"></section><div class="res"><section class="box" id="folio"></section><section class="box" id="mix"></section><section class="box" id="todo"></section></div></div>${LEGAL}
     <div class="mbar"><span id="mTxt"></span><button class="btn primary" id="mGo">Voir le portefeuille</button></div></div>`;
   $("mGo").onclick = () => $("folio").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
   bindDemo(); rebuild(); paintWish(); paintFolio();
@@ -101,7 +101,7 @@ function paintFolio() {
   $("fLn").querySelectorAll("[data-open]").forEach(b => { b.onclick = () => openDrawer(b.dataset.open); });
   $("fRd").innerHTML = kpiHTML(PERF, B.st, now); $("fKp").innerHTML = kpiHTML(KPI, B.st, now);
   paintPast(B.st, now, !first); paintTodo(P, B);
-  $("mTxt").innerHTML = `<b class="num">${pct(B.st.perf[10], 1)}</b> par an <b class="num">${pct(B.st.worst, 0)}</b> en krach`;
+  $("mTxt").innerHTML = `<b class="num">${pct(B.st.perf[10], 1)}</b> /an <b class="num">${pct(B.st.worst, 0)}</b> krach`;
 }
 let _yrs = 10;
 function paintPast(st, now, quick) {
@@ -115,10 +115,31 @@ function paintPast(st, now, quick) {
   else lineChart("past", $("pCh"), sets, {fmt: eur, unit: " €", bare: true});
 }
 
+/* ---------- secteurs, entreprises et pays, avant et après ---------- */
+let _mix = "s";
+function paintMix(P, B, o, now) {
+  const cols = [["Proposé", B.st]], el = $("mix"); if (now) { if (!S.vis.sell && o && o.orders.length && o.st) cols.unshift(["Après achats", o.st]); cols.unshift(["Ton PEA", now]); }
+  const maps = cols.map(c => split(c[1], _mix)), last = maps[maps.length - 1], f = _mix === "f", g = (m, n) => m.get(n) || 0;
+  const firms = m => [...m.keys()].sort((x, y) => m.get(y) - m.get(x)).slice(0, 10), top = f ? firms(last) : null;
+  const rows = f ? top.map(n => ({n, v: maps.map(m => g(m, n))})) : topRows(maps, 11, true), max = Math.max(0.001, ...rows.map(x => Math.max(x.v[0], x.v[x.v.length - 1])));
+  const out = f && now ? firms(maps[0]).filter(n => !top.includes(n)) : [];
+  el.innerHTML = `<div class="boxh"><h2>${now ? "Avant et après" : "Répartition"}</h2>${segHTML("mixV", [["s", "Secteurs"], ["f", "Top 10"], ["c", "Pays"]], _mix, "Répartition")}</div>
+    <div class="mx" style="--n:${cols.length}"><div class="mxh"><span></span><span></span>${cols.map(c => `<span>${c[0]}</span>`).join("")}</div>
+    ${rows.map((x, i) => `<div class="mxr"><span class="n">${f ? `<i>${i + 1}</i>` : ""}${esc(x.n)}</span><span class="bars">${now ? `<i class="old" style="width:${barW(x.v[0], max)}%"></i>` : ""}<i style="width:${barW(x.v[x.v.length - 1], max)}%"></i></span>${x.v.map(v => `<span class="num">${share(v, f ? 1 : 0)}</span>`).join("")}</div>`).join("")}</div>
+    ${out.length ? `<div class="mxo"><h4>Sortent du top 10</h4>${out.map(n => `<p><span>${esc(n)}</span><span class="num">${share(g(maps[0], n), 1)} → <b>${share(g(last, n), 1)}</b></span></p>`).join("")}</div>` : ""}`;
+  bindSeg("mixV", v => { _mix = v; paintMix(P, B, o, now); });
+}
+/* ce qu'un seul ordre change dans le portefeuille actuel : les plus gros mouvements */
+function impact(P, x) {
+  const m = new Map(P.rows.map(r => [r.a.id, r.value])), a = measure(m); m.set(x.a.id, Math.max(0, (m.get(x.a.id) || 0) + (x.k === "A" ? x.amt : -x.amt)));
+  const b = measure(m);
+  return `<div class="imp"><h4 class="one">Cet ordre seul</h4>${[["s", "Secteurs", 0], ["f", "Entreprises", 1], ["c", "Pays", 0]].map(([k, l, d]) => { const p = split(a, k), q = split(b, k), g = (y, n) => y.get(n) || 0, up = [...new Set([...p.keys(), ...q.keys()])].filter(n => n !== "Autres" && share(g(p, n), d) !== share(g(q, n), d)).sort((i, j) => Math.abs(g(q, j) - g(p, j)) - Math.abs(g(q, i) - g(p, i))).slice(0, 4).sort((i, j) => g(q, j) - g(p, j) - g(q, i) + g(p, i)); return `<div><h4>${l}</h4>${up.map(n => `<p><span>${esc(n)}</span><span class="num">${a ? `${share(g(p, n), d)} → ` : ""}<b>${share(g(q, n), d)}</b></span></p>`).join("")}</div>`; }).join("")}</div>`;
+}
+
 /* ---------- comment y aller ---------- */
 function paintTodo(P, B) {
   const has = P.rows.length > 0, v = S.vis, o = ordersFor(P, B, S.set, v.sell), el = $("todo");
-  const grp = (k, t) => { const l = o.orders.filter(x => x.k === k); return l.length ? `<h3><span>${t}</span><span class="num">${eur(l.reduce((s, x) => s + x.amt, 0))}</span></h3>${l.map(x => `<div class="od"><div><button class="link" data-open="${x.a.id}">${esc(nick(x.a))}</button><small>${esc(x.a.ticker)}${isCash(x.a) && x.a.perf.Y1 != null ? `, ${pct(x.a.perf.Y1, 1)} sur 1 an` : ""}</small></div><span class="num">${num(x.n, x.n % 1 ? 2 : 0)} part${x.n >= 2 ? "s" : ""}</span><b class="num">${eur(x.amt)}</b></div>`).join("")}` : ""; };
+  const grp = (k, t) => { const l = o.orders.filter(x => x.k === k); return l.length ? `<h3><span>${t}</span><span class="num">${eur(l.reduce((s, x) => s + x.amt, 0))}</span></h3>${l.map(x => `<div class="od"><div><button class="link" data-open="${x.a.id}">${esc(nick(x.a))}</button><small>${esc(x.a.ticker)}${isCash(x.a) && x.a.perf.Y1 != null ? `, ${pct(x.a.perf.Y1, 1)} sur 1 an` : ""}</small></div><span class="num">${num(x.n, x.n % 1 ? 2 : 0)} part${x.n >= 2 ? "s" : ""}</span><b class="num">${eur(x.amt)}</b><button class="ic pl" data-imp="${x.a.id}" aria-expanded="false" aria-label="Ce que change ${esc(nick(x.a))}">+</button></div>`).join("")}` : ""; };
   const list = !o ? `<p class="void">Montant à investir, ou PEA à remplir</p><button class="btn" id="toFill">Remplir mon PEA</button>`
     : !o.orders.length ? `<p class="void">${S.set.add && S.set.add < FEES.minBuy ? `Achat minimum : ${eur(FEES.minBuy)}` : has && !v.sell && !S.set.add ? "Montant à investir, ou ventes à autoriser" : "Rien à passer"}</p>`
     : `${grp("V", "Vendre")}${grp("A", "Acheter")}${has && !v.sell && o.st && B.on.length ? `<div class="aft"><span>Après ces achats</span>${B.on.filter(x => !B.no.includes(x.t)).map(({t}) => `<span>${esc(t.n)} <b class="num">${pctAbs(expoTo(t, o.st), 0)}</b></span>`).join("")}</div>` : ""}
@@ -127,6 +148,8 @@ function paintTodo(P, B) {
   const b = $("budget"); b.onchange = () => { S.set.add = Math.round(numOf(b.value)); changed(); }; b.onkeydown = e => { if (e.key === "Enter") b.blur(); };
   if (has) bindSeg("vSell", x => { v.sell = x === "1"; save(); paintTodo(P, B); });
   el.querySelectorAll("[data-open]").forEach(x => { x.onclick = () => openDrawer(x.dataset.open); });
+  el.querySelectorAll("[data-imp]").forEach(x => { x.onclick = () => { const row = x.closest(".od"), open = x.getAttribute("aria-expanded") === "true"; x.setAttribute("aria-expanded", !open); x.textContent = open ? "+" : "−"; if (open) row.nextElementSibling.remove(); else row.insertAdjacentHTML("afterend", impact(P, o.orders.find(y => y.a.id === x.dataset.imp))); }; });
+  paintMix(P, B, o, measure(new Map(P.rows.map(x => [x.a.id, x.value]))));
   if ($("toFill")) $("toFill").onclick = openFill;
   if ($("done")) $("done").onclick = () => openOrdersDialog({orders: o.orders, deposit: P.hasDep ? S.set.add : 0});
 }

@@ -5,7 +5,7 @@ Un site pour voir ce que contient vraiment un PEA et décider quoi acheter : les
 https://oscardwy.github.io/PEA/
 
 - **Mon PEA** : les pays, secteurs et entreprises derrière les lignes, la performance, le risque.
-- **Construire** : on touche ou on écrit seulement ce qu'on veut et ce qu'on limite (« US 20 % max », « 30 % de France »), le portefeuille se refait et donne les ordres à passer, avec ou sans ventes.
+- **Construire** : on touche ou on écrit seulement ce qu'on veut et ce qu'on limite (« US 20 % max », « 30 % de France »), le portefeuille se refait, montre ses secteurs, ses 10 premières entreprises et ses pays avant et après, et donne les ordres à passer, avec ou sans ventes.
 - **Catalogue** : tous les titres, avec filtres, fiches et comparateur.
 - **Méthode** : comment le site choisit, avec les chiffres du jour.
 
