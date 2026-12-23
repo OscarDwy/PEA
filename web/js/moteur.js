@@ -4,7 +4,7 @@
    ========================================================================== */
 
 /* ---------- zones ---------- */
-const ZONES = {us: "États-Unis", eu: "Europe", em: "Émergents", jp: "Japon", ot: "Autres pays", cash: "Fonds monétaire"};
+const ZONES = {us: "États-Unis", eu: "Europe", em: "Émergents", jp: "Japon", ot: "Autres pays", cash: "Zone euro (monétaire)"};
 const ZK = Object.keys(ZONES), ACT = ["us", "eu", "jp", "em"];      // ACT : les zones que le site répartit
 const COUNTRY_ZONE = (() => {
   const m = {"États-Unis": "us", "Japon": "jp", "Monétaire": "cash"};
@@ -131,14 +131,26 @@ function withUS(us) {
 }
 
 /* ---------- répartition visée ----------
-   Les réglages fixent la part des États-Unis dans les actions ; les autres zones se partagent le reste
-   à risque égal ; le monétaire prend ce qu'il faut pour rester sous la perte max. */
-const aim = (w, e) => { const t = {ot: 0, cash: 1 - e}; ACT.forEach(z => { t[z] = (w[z] || 0) * e; }); return t; };
-function equityShare(w, dd) {
-  const m = measure(new Map(ZKEYS.filter(z => w[z] > 0).map(z => [refOf(z).id, w[z] * 1000])));
-  return Math.min(1, dd / (m && m.worst < 0 ? -m.worst : 0.35));
+   Le réglage fixe la part des États-Unis ; les autres zones se partagent le reste des actions à risque
+   égal ; le monétaire prend ce qu'il faut pour rester sous la perte max. */
+function aim(us, e) {
+  const w = withUS(e > 0 ? Math.min(1, us / e) : 0), t = {ot: 0, cash: 1 - e};
+  ACT.forEach(z => { t[z] = (w[z] || 0) * e; });
+  return t;
 }
-const usShare = st => st.z.cash < 0.999 ? st.z.us / (1 - st.z.cash) : 0;      // part des États-Unis dans les actions
+/* part d'actions compatible avec la perte max, ou null si les États-Unis demandés n'y tiennent pas */
+const _eq = new Map();
+function equityShare(us, dd) {
+  const key = us + "/" + dd; if (_eq.has(key)) return _eq.get(key);
+  let e = 1;
+  for (let k = 0; k < 12; k++) {
+    const t = aim(us, Math.max(e, us)), m = measure(new Map(ACT.filter(z => t[z] > 0).map(z => [refOf(z).id, t[z] * 1000])));
+    e = Math.min(1, dd / (m && m.worst < 0 ? -m.worst : 0.35));
+  }
+  const out = e >= us - 0.005 ? Math.max(e, us) : null;
+  _eq.set(key, out);
+  return out;
+}
 
 /* ---------- de la répartition visée aux ordres ----------
    On cherche les montants qui s'approchent le plus des zones visées, en regardant à travers chaque
@@ -217,22 +229,23 @@ function propose(P, set) {
   const held = new Map(P.rows.map(r => [r.a.id, r])), budget = Math.max(0, +set.add || 0), V = P.total + budget, p = set.prof;
   if (!(V > 0)) return null;
   const locks = new Set(set.locks.filter(id => held.has(id))), conv = p.conv.filter(c => BY.get(c.id) && PX(BY.get(c.id)));
-  const ctx = {held, V, budget, locks, conv}, w = withUS(p.us);
-  let e = equityShare(w, p.dd), r, st;
+  const ctx = {held, V, budget, locks, conv};
+  let e = equityShare(p.us, p.dd), r, st;
+  if (e == null) return {clash: true};
   for (let k = 0; k < 6; k++) {                                 // tant que la perte dépasse la limite, un peu plus de monétaire
-    r = toOrders(solve(aim(w, e), ctx), ctx); st = measure(r.after);
+    r = toOrders(solve(aim(p.us, e), ctx), ctx); st = measure(r.after);
     if (!st || -st.worst <= p.dd + 0.003) break;
-    e *= 0.99 * p.dd / -st.worst;
+    e = Math.max(p.us, e * 0.99 * p.dd / -st.worst);
   }
   if (!st) return {small: true};
   const part = id => st.items.filter(x => x[0].id === id).reduce((t, x) => t + x[1] / st.tot, 0);
-  const ok = -st.worst <= p.dd + 0.012 && Math.abs(usShare(st) - p.us) <= 0.04 && conv.every(c => part(c.id) >= c.w - 0.04);
+  const ok = -st.worst <= p.dd + 0.012 && Math.abs(st.z.us - p.us) <= 0.04 && conv.every(c => part(c.id) >= c.w - 0.04);
   if (!ok && locks.size) return {locked: [...locks]};
-  if (!ok && V < 2000) return {small: true};
+  if (!ok) return V < 2000 ? {small: true} : {clash: true};
   // sans rien vendre : ce qu'il faudrait investir pour diluer les lignes actuelles
   let need = null;
   if (r.orders.some(o => o.k === "V")) {
-    const z = zonesOf(P.rows.map(x => [x.a, x.value])), t = aim(w, e), all = Math.max(...ACT.map(k => z[k] * P.total < 1 ? 0 : t[k] > 0 ? z[k] * P.total / t[k] : Infinity));
+    const z = zonesOf(P.rows.map(x => [x.a, x.value])), t = aim(p.us, e), all = Math.max(...ACT.map(k => z[k] * P.total < 1 ? 0 : t[k] > 0 ? z[k] * P.total / t[k] : Infinity));
     if (isFinite(all)) need = Math.max(0, all - P.total);
   }
   return Object.assign(r, {st, need});

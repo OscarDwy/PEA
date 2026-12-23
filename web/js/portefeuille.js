@@ -6,7 +6,7 @@
 const TXLAB = {A: "Achat", V: "Vente", D: "Versement"};
 const UI = {view: "c", cmp: "z"};                               // vues choisies : répartition, comparaison
 let NOW = null;                                                 // mesures du portefeuille d'aujourd'hui
-const C_NOW = "#aab3c0", C_ACC = "#1f55e0";
+const C_NOW = "#7a828d", C_ACC = "#4c8dff";
 
 /* Valeur du portefeuille semaine après semaine, à partir du journal */
 function realPerf(P) {
@@ -50,11 +50,12 @@ function loadDemo() {
   S.demo = true; S.set.add = 3000; save();
 }
 
-/* ---------- répartition des actions par pays, secteur ou entreprise (le fonds monétaire n'y entre pas) ---------- */
+/* ---------- répartition par zone, pays, secteur ou entreprise ---------- */
 function split(st, view) {
-  const m = new Map(), add = (n, v) => m.set(n, (m.get(n) || 0) + v), act = st ? st.items.filter(x => !isCash(x[0])) : [], tot = act.reduce((s, x) => s + x[1], 0);
-  act.forEach(([a, val]) => {
+  const m = new Map(), add = (n, v) => m.set(n, (m.get(n) || 0) + v), tot = st ? st.tot : 1;
+  (st ? st.items : []).forEach(([a, val]) => {
     const w = val / tot;
+    if (isCash(a)) return view === "f" ? 0 : add(view === "s" ? "Monétaire" : ZONES.cash, w);
     if (view === "z") return ZK.forEach(z => { const x = zoneMix(a)[z]; if (x) add(ZONES[z], w * x); });
     if (view === "f") return a.top10.forEach(([n, x]) => add(FIRM.name(n), w * x));
     const rows = view === "s" ? a.sectors : a.countries, sum = rows.reduce((s, x) => s + x[1], 0);
@@ -74,7 +75,7 @@ function topRows(maps, max, rest) {
 }
 const share = (v, d) => v > 0 && v < 0.005 && !d ? "<\u00a01\u00a0%" : v ? pctAbs(v, d) : "–";
 const barW = (v, max) => v ? Math.max(0.8, v / max * 100).toFixed(1) : 0;
-const mix = t => { const a = [214, 224, 246], b = [31, 85, 224]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join()})`; };
+const mix = t => { const a = [40, 58, 92], b = [76, 141, 255]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join()})`; };
 function paintMap(M) {
   const el = $("world");
   if (!el.firstChild) el.innerHTML = `<svg viewBox="0 0 1000 ${MONDE.h - 26}" role="img" aria-label="Carte du monde"><path d="${MONDE.autres}"/>${Object.entries(MONDE.pays).map(([n, d]) => `<path data-n="${n}" d="${d}"><title></title></path>`).join("")}</svg>`;
@@ -109,7 +110,7 @@ function refresh() {
   NOW = measure(new Map(portfolio().rows.map(r => [r.a.id, r.value])));
   paint(); paintLines($("side"));
 }
-const segHTML = (id, items, cur, lab) => `<div class="seg2" id="${id}" role="group" aria-label="${lab}">${items.map(([v, l]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}">${l}</button>`).join("")}</div>`;
+const segHTML = (id, items, cur, lab) => `<div class="seg2" id="${id}" role="group" aria-label="${lab}">${items.map(([v, l, off]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}"${off ? ' disabled title="Incompatible avec l\'autre réglage"' : ""}>${l}</button>`).join("")}</div>`;
 const bindSeg = (id, f) => $(id).querySelectorAll("button").forEach(b => { b.onclick = () => f(b.dataset.v); });
 const numOf = s => { const v = parseFloat(String(s).replace(/[\s\u202f\u00a0]/g, "").replace(",", ".")); return isFinite(v) && v > 0 ? v : 0; };
 const KPI = [["Perte en krach", s => pct(s.worst, 0), "Pire résultat entre mars 2020 et l'année 2022, avec ces poids"], ["Volatilité", s => pctAbs(s.vol, 1), "Ampleur des variations sur un an"], ["Frais des ETF", s => terF(s.ter), "Par an, déjà compris dans les cours"]];
@@ -119,7 +120,7 @@ function paint() {
   $("tot").textContent = eur(P.total + P.cash);
   $("gain").innerHTML = P.rows.length ? `<span class="${cls(Math.round(P.pnl))}">${sgn(P.pnl, eur)}${rp && rp.twr != null ? ` (${pct(rp.twr, 1)})` : ""}</span>${P.cash >= 1 ? ` <span class="muted">${eur(P.cash)} de liquidités</span>` : ""}` : `<span class="muted">Aucune ligne</span>`;
   $("go").hidden = !P.rows.length && !S.set.add;
-  $("kpis").innerHTML = NOW ? [["États-Unis", s => pctAbs(usShare(s), 0), "Part des États-Unis dans tes actions"]].concat(KPI).map(([l, f, tip]) => `<div title="${tip}"><dt>${l}</dt><dd class="num">${f(NOW)}</dd></div>`).join("") : "";
+  $("kpis").innerHTML = NOW ? [["États-Unis", s => pctAbs(s.z.us, 0), "À travers tous tes titres"]].concat(KPI).map(([l, f, tip]) => `<div title="${tip}"><dt>${l}</dt><dd class="num">${f(NOW)}</dd></div>`).join("") : "";
   $("mapTabs").innerHTML = [["c", "Pays"], ["s", "Secteurs"], ["f", "Entreprises"], ["t", "Évolution"]].map(([k, l]) => `<button data-v="${k}" aria-pressed="${UI.view === k}">${l}</button>`).join("");
   bindSeg("mapTabs", v => { UI.view = v; paint(); });
   const evo = UI.view === "t"; $("world").hidden = UI.view !== "c"; $("bars").hidden = evo; $("evo").hidden = !evo;

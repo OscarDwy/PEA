@@ -14,7 +14,7 @@ Les positions restent dans le navigateur. Rien n'est envoyé à un serveur.
 ## La méthode
 
 1. Le site regarde à travers les ETF et additionne les expositions par zone : États-Unis, Europe, Japon, émergents.
-2. La part des États-Unis dans les actions est choisie. Les autres zones se partagent le reste à risque égal (*equal risk contribution*, sur trois ans de rendements hebdomadaires).
+2. La part des États-Unis est choisie. Les autres zones se partagent le reste des actions à risque égal (*equal risk contribution*, sur trois ans de rendements hebdomadaires).
 3. Il ajoute du monétaire jusqu'à rester sous la perte max choisie, mesurée en rejouant le portefeuille en 2020 et en 2022.
 4. Il cherche les ordres qui rapprochent le plus le portefeuille de cette cible (moindres carrés sous contraintes, gradient projeté), puis les arrondit en parts entières, frais compris.
 

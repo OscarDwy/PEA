@@ -5,7 +5,7 @@ RENDER.met = function () {
   const row = (l, h) => `<section><h2>${l}</h2><div>${h}</div></section>`;
   $("met").innerHTML = `<div class="wrap metw"><h1>Méthode</h1>
     ${row("Exposition", "Pays, secteurs et entreprises réels derrière chaque ETF")}
-    ${row("États-Unis", "Part choisie dans les actions")}
+    ${row("États-Unis", "Part choisie")}
     ${row("Autres zones", `Même risque pour chacune, sur 3 ans de cours
       <table class="tb num"><thead><tr><th>Zone</th><th class="r">Volatilité</th><th class="r">Poids</th><th>ETF</th></tr></thead><tbody>
       ${zs.map(z => `<tr><td>${ZONES[z]}</td><td class="r">${pctAbs(sdOf(fill(refOf(z))), 1)}</td><td class="r">${pctAbs(w[z], 0)}</td><td class="nm"><button class="link" data-open="${refOf(z).id}">${esc(nick(refOf(z)))}</button> <small>${esc(refOf(z).ticker)}</small></td></tr>`).join("")}</tbody></table>`)}

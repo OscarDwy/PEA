@@ -9,8 +9,8 @@ function renderAm() {
   $("am").innerHTML = `<div class="wrap">${demoBar()}
     <section class="setbar" aria-label="Réglages">
       ${f("À investir", `<label class="money"><input id="budget" inputmode="numeric" class="num" aria-label="Montant à investir" value="${S.set.add ? nf(S.set.add, 0) : ""}" placeholder="0">€</label>`)}
-      ${f("États-Unis", segHTML("sUS", uss.map(v => [v, `${v}\u00a0%`]), near(p.us, uss), "Part des États-Unis dans les actions"))}
-      ${f("Perte max en krach", segHTML("sDD", dds.map(v => [v, `-${v}\u00a0%`]), near(p.dd, dds), "Perte maximale acceptée"))}
+      ${f("États-Unis", segHTML("sUS", uss.map(v => [v, `${v}\u00a0%`, equityShare(v / 100, p.dd) == null]), near(p.us, uss), "Part des États-Unis"))}
+      ${f("Perte max en krach", segHTML("sDD", dds.map(v => [v, `-${v}\u00a0%`, equityShare(p.us, v / 100) == null]), near(p.dd, dds), "Perte maximale acceptée"))}
       ${f("Convictions", `<button class="money as" id="convs">${p.conv.map(c => BY.get(c.id)).filter(Boolean).map(a => esc(nick(a))).join(", ") || "Ajouter"}</button>`)}</section>
     <div class="board am"><section class="box" id="cmp"></section><section class="box" id="todo"></section></div>${LEGAL}</div>`;
   const up = g => { g(); save(); renderAm(); }, b = $("budget");
@@ -27,22 +27,21 @@ function paintCmp(now, st) {
   const d = UI.cmp === "f" ? 1 : 0, rows = topRows([split(now, UI.cmp), split(st, UI.cmp)], UI.cmp === "f" ? 10 : 12, UI.cmp !== "f"), max = Math.max(0.01, ...rows.flatMap(x => x.v));
   const side = (v, m, k, dd) => `<span class="c ${k}"><span class="t"><i style="width:${barW(v, m)}%"></i></span><b class="num">${share(v, dd)}</b></span>`;
   const line = (n, a, b, m, dd, tip) => `<div class="cr"><span class="n" ${tip ? `title="${tip}"` : ""}>${esc(n)}</span>${side(a, m, "a", dd)}${side(b, m, "z", dd)}</div>`;
-  const cash = s => s ? s.z.cash : 0, eq = s => s ? 1 - s.z.cash : 0;
   $("cmp").innerHTML = `<div class="boxh"><h2>Avant, après</h2>${segHTML("cSeg", [["z", "Zones"], ["s", "Secteurs"], ["f", "Entreprises"]], UI.cmp, "Répartition par")}</div>
     <div><div class="cr head"><span class="n"></span>
       <span class="c a"><strong>Aujourd'hui</strong><em class="num">${now ? eur(now.tot) : "–"}</em></span><span class="c z"><strong>Proposé</strong><em class="num">${st ? eur(st.tot) : "–"}</em></span></div>
     ${rows.map(x => line(x.n, x.v[0], x.v[1], max, d)).join("")}
-    ${cash(now) > 0.004 || cash(st) > 0.004 ? `<div class="cgap"></div>${line("Actions", eq(now), eq(st), 1, 0)}${line("Fonds monétaire", cash(now), cash(st), 1, 0, "Rapporte le taux sans risque en euros, comme un livret")}` : ""}
     <div class="cgap"></div>${KPI.map(([l, f, tip]) => `<div class="cr k"><span class="n" title="${tip}">${l}</span><span class="c a"><b class="num">${now ? f(now) : "–"}</b></span><span class="c z"><b class="num">${st ? f(st) : "–"}</b></span></div>`).join("")}</div>`;
   bindSeg("cSeg", v => { UI.cmp = v; paintCmp(now, st); });
 }
 
 /* ---------- ordres ---------- */
 function paintTodo(P, o) {
-  const el = $("todo"), names = l => l.map(id => esc(nick(BY.get(id)))).join(", ");
+  const el = $("todo"), p = S.set.prof, names = l => l.map(id => esc(nick(BY.get(id)))).join(", ");
   const msg = (t, h) => { el.innerHTML = `<h2>À faire</h2><p class="void">${t}</p>${h || ""}`; };
   if (!o) return msg("Montant ou lignes à saisir", `<button class="btn" id="toLines">Saisir mes lignes</button>`), $("toLines").onclick = () => setMode("pf");
   if (o.small) return msg("Montant trop faible pour ces réglages");
+  if (o.clash) return msg("Réglages incompatibles entre eux", p.conv.length ? `<p class="void">Convictions à réduire, ou perte max à augmenter</p>` : "");
   if (o.locked) { msg(`Impossible en gardant ${names(o.locked)}`, `<button class="btn primary" id="unlock">Déverrouiller</button>`); $("unlock").onclick = () => { S.set.locks = []; save(); renderAm(); }; return; }
   if (!o.orders.length) return msg("Rien, ton PEA correspond déjà");
   const grp = (k, t) => { const l = o.orders.filter(x => x.k === k); return l.length ? `<h3><span>${t}</span><span class="num">${eur(l.reduce((s, x) => s + x.amt, 0))}</span></h3>${l.map(x => `<div class="od"><div><button class="link" data-open="${x.a.id}">${esc(nick(x.a))}</button><small>${esc(x.a.ticker)}${isCash(x.a) && x.a.perf.Y1 != null ? `, ${pct(x.a.perf.Y1, 1)} sur 1 an` : ""}</small></div><span class="num">${num(x.n, x.n % 1 ? 2 : 0)} part${x.n >= 2 ? "s" : ""}</span><b class="num">${eur(x.amt)}</b></div>`).join("")}` : ""; };
