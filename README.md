@@ -5,8 +5,7 @@ Un site pour voir ce que contient vraiment un PEA et décider quoi acheter : les
 https://oscardwy.github.io/PEA/
 
 - **Mon PEA** : les pays, secteurs et entreprises derrière les lignes, la performance, le risque.
-- **Stratégies** : des répartitions construites en tirant des barres, rejouées sur 10 ans puis suivies avec les vrais cours.
-- **Améliorer** : trois réglages, l'avant et l'après, les ordres à passer. La proposition respecte toujours les réglages.
+- **Ma vision** : un avis par marché, de très négatif à très positif, le portefeuille qui en découle et les ordres à passer, avec ou sans ventes.
 - **Catalogue** : tous les titres, avec filtres, fiches et comparateur.
 - **Méthode** : comment le site choisit, avec les chiffres du jour.
 
@@ -14,10 +13,10 @@ Les positions restent dans le navigateur. Rien n'est envoyé à un serveur.
 
 ## La méthode
 
-1. Le site regarde à travers les ETF et additionne les expositions par zone : États-Unis, Europe, Japon, émergents.
-2. La part des États-Unis est choisie. Les autres zones se partagent le reste des actions à risque égal (*equal risk contribution*, sur trois ans de rendements hebdomadaires).
-3. Il ajoute du monétaire jusqu'à rester sous la perte max choisie, mesurée en rejouant le portefeuille en 2020 et en 2022.
-4. Il cherche les ordres qui rapprochent le plus le portefeuille de cette cible (moindres carrés sous contraintes, gradient projeté), puis les arrondit en parts entières, frais compris.
+1. Le départ est le PEA actuel, vu à travers ses ETF, ou un portefeuille neutre où chaque zone apporte la même part du risque (*equal risk contribution*).
+2. Les avis entrent dans le modèle de Black-Litterman (1992) : chacun déplace le rendement attendu d'un marché et, par les corrélations, celui des marchés proches.
+3. Le portefeuille visé a le meilleur rapport rendement/risque sous ces hypothèses. Sans avis, il est identique au départ.
+4. Le site cherche les ordres qui s'en approchent le plus (moindres carrés sous contraintes, gradient projeté), puis les arrondit en parts entières, frais compris. Sans ventes, les lignes actuelles servent de plancher.
 
 Avant la création d'un ETF récent, le calcul utilise les ETF larges de ses zones.
 

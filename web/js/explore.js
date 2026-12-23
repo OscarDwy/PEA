@@ -300,7 +300,7 @@ function openDrawer(id) {
       ${a.url ? `<span class="badge"><a href="${a.url}" target="_blank" rel="noopener">Fiche Amundi</a></span>` : ""}</div>
     <div class="actions" style="margin-top:0">
       <button class="btn ${inPick ? "" : "primary"}" data-pick>${inPick ? "Retirer de la comparaison" : "Comparer"}</button>
-      <button class="btn" data-sim>Ajouter à mes convictions</button>
+      <button class="btn" data-sim>Ajouter à ma vision</button>
       <button class="btn quiet" data-fav>${favs.has(id) ? "★ Suivi" : "☆ Suivre"}</button>
       <button class="btn quiet" data-excl data-tip="Écarte ce titre, et les autres parts du même indice, des propositions du site.">${S.set.crit.excl.includes(id) ? "Écarté des propositions · rétablir" : "Ne plus me le proposer"}</button></div>
     <div class="sect"><h3>Évolution <span class="src">${esc(a.bench)}</span></h3>
@@ -337,7 +337,7 @@ function openDrawer(id) {
   const cb = d.querySelector("[data-bench]"); if (cb) cb.onchange = ev => { dBench = ev.target.checked; redraw(); };
   d.querySelector("[data-pick]").onclick = () => togglePick(id);
   d.querySelector("[data-fav]").onclick = () => { toggleFav(id); openDrawer(id); };
-  d.querySelector("[data-sim]").onclick = () => { closeAll(); addConv(id); };
+  d.querySelector("[data-sim]").onclick = () => { addVision(id); closeAll(); toast("Ajouté à ta vision"); };
   d.querySelector("[data-excl]").onclick = () => {
     const c = S.set.crit, was = c.excl.includes(id);
     c.excl = was ? c.excl.filter(x => x !== id) : c.excl.concat(id); save();

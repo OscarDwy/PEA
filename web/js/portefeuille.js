@@ -47,7 +47,7 @@ function loadDemo() {
     const k = t0 - a.w0, px = k >= 0 ? PX(a) * a.w[k] / a.w[a.w.length - 1] : PX(a);
     S.tx.push({u: uid(), k: "A", d: d0, id, q: Math.max(1, Math.round(amt / px)), p: +px.toFixed(3), f: 0});
   });
-  S.demo = true; S.set.add = 3000; save();
+  S.demo = true; S.set.add = 3000; S.vis = VIS0(); S.vis.v = {us: -1, em: 1, LU1834983477: 1}; save();
 }
 
 /* ---------- répartition par zone, pays, secteur ou entreprise ---------- */
@@ -90,22 +90,20 @@ function renderPf() {
   if (!S.tx.length && !S.started) loadDemo();
   $("pf").innerHTML = `<div class="wrap">
     ${demoBar()}
-    <div class="hero"><div><h1 class="num" id="tot"></h1><p id="gain" class="num"></p></div><button class="btn primary big" id="go">Améliorer mon PEA</button></div>
+    <div class="hero"><div><h1 class="num" id="tot"></h1><p id="gain" class="num"></p></div><button class="btn primary big" id="go">Ma vision</button></div>
     <dl class="kpis2" id="kpis"></dl>
     <div class="board">
       <section class="box"><div class="boxh"><h2>Répartition</h2><div class="seg2" id="mapTabs"></div></div>
         <div id="world"></div><div id="bars"></div><div class="evo" id="evo" hidden></div></section>
-      <section class="box"><div class="boxh"><h2>Mes lignes</h2></div><div id="side"></div></section>
+      <section class="box"><div class="boxh"><h2>Mes lignes</h2><button class="btn" id="fillB">Ajouter</button></div><div id="side"></div></section>
     </div>${LEGAL}</div>`;
-  $("go").onclick = () => setMode("am");
-  bindDemo(); refresh();
+  $("go").onclick = () => setMode("vis");
+  bindDemo(); $("fillB").onclick = openFill; refresh();
 }
 RENDER.pf = renderPf;
 const LEGAL = `<p class="small">Simulateur, pas un conseil en investissement. Données gardées dans ton navigateur.</p>`;
 const demoBar = () => S.demo ? `<div class="demo"><span><b>Exemple</b></span><button class="link" id="mine">Saisir mon PEA</button></div>` : "";
-function bindDemo() {
-  if ($("mine")) $("mine").onclick = () => { S.tx = []; S.demo = false; S.started = true; S.set.locks = []; S.set.prof.conv = []; save(); setMode("pf"); const i = document.querySelector("#side .pick input"); if (i) i.focus(); };
-}
+function bindDemo() { if ($("mine")) $("mine").onclick = openFill; }
 function refresh() {
   NOW = measure(new Map(portfolio().rows.map(r => [r.a.id, r.value])));
   paint(); paintLines($("side"));
@@ -139,25 +137,14 @@ function paintEvo(P, rp) {
 }
 
 const lockSVG = on => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${on ? "M8 11V7a4 4 0 0 1 8 0v4" : "M8 11V7a4 4 0 0 1 7.5-2"}"/></svg>`;
-let _add = {id: null, q: "", p: ""};                            // ligne en cours de saisie
 function paintLines(el) {
   const P = portfolio(), locks = new Set(S.set.locks);
   el.innerHTML = `${P.rows.length ? `<table class="lt num"><thead><tr><th>Titre</th><th>Parts</th><th>PRU</th><th>Valeur</th><th></th></tr></thead><tbody>${P.rows.map(r => { const nm = esc(nick(r.a)), on = locks.has(r.a.id); return `<tr class="ln">
       <td class="nm"><button class="link" data-open="${r.a.id}">${nm}</button><small>${esc(r.a.ticker)}</small></td>
       <td><input class="num" inputmode="decimal" data-q="${r.a.id}" value="${num(r.q, r.q % 1 ? 2 : 0)}" aria-label="Parts de ${nm}"></td>
       <td>${nf(r.pru, 2)}<small>${nf(r.px, 2)}</small></td><td>${eur(r.value)}<small class="${cls(Math.round(r.pnl))}">${sgn(r.pnl, eur)}</small></td>
-      <td class="ac"><button class="ic ${on ? "on" : ""}" data-lock="${r.a.id}" aria-pressed="${on}" aria-label="Ne pas vendre ${nm}" title="Ne jamais vendre">${lockSVG(on)}</button><button class="ic" data-del="${r.a.id}" aria-label="Retirer ${nm}" title="Retirer">×</button></td></tr>`; }).join("")}</tbody></table>` : ""}
-    <div class="addf">${pickerHTML(_add.id ? BY.get(_add.id) : null, "Nom, code ou ISIN")}<input id="aQ" class="num" inputmode="decimal" placeholder="Parts" aria-label="Parts" value="${_add.q}"><input id="aP" class="num" inputmode="decimal" placeholder="Prix d'achat" aria-label="Prix d'achat" value="${_add.p}"><button class="btn primary" id="aOk">Ajouter</button></div>
+      <td class="ac"><button class="ic ${on ? "on" : ""}" data-lock="${r.a.id}" aria-pressed="${on}" aria-label="Ne pas vendre ${nm}" title="Ne jamais vendre">${lockSVG(on)}</button><button class="ic" data-del="${r.a.id}" aria-label="Retirer ${nm}" title="Retirer">×</button></td></tr>`; }).join("")}</tbody></table>` : `<p class="void">Aucune ligne</p>`}
     <div class="links"><button class="link" id="jr">Historique</button><button class="link" id="tx">Versement ou vente</button><button class="link" id="ex">Exporter</button><button class="link" id="im">Importer</button>${S.demo || P.rows.length ? "" : `<button class="link" id="dm">Exemple</button>`}</div>`;
-  bindPicker(el.querySelector(".pick"), a => { _add.id = a.id; if (!numOf($("aP").value)) $("aP").value = _add.p = num(PX(a), 2); $("aQ").focus(); });
-  $("aQ").oninput = e => { _add.q = e.target.value; }; $("aP").oninput = e => { _add.p = e.target.value; };
-  const ok = () => {
-    const a = BY.get(_add.id), qv = numOf($("aQ").value), pv = numOf($("aP").value);
-    if (!a) return toast("Choisis un titre"); if (!qv || !pv) return toast("Parts et prix d'achat manquants");
-    S.tx.push({u: uid(), k: "A", d: today(), id: a.id, q: qv, p: pv, f: 0}); S.started = true; _add = {id: null, q: "", p: ""};
-    save(); refresh(); toast(`${nick(a)} ajouté`);
-  };
-  $("aOk").onclick = ok; ["aQ", "aP"].forEach(i => { $(i).onkeydown = e => { if (e.key === "Enter") ok(); }; });
   el.querySelectorAll("[data-q]").forEach(x => { x.onchange = () => setQty(x.dataset.q, numOf(x.value)); x.onkeydown = e => { if (e.key === "Enter") x.blur(); }; });
   el.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => openDrawer(b.dataset.open); });
   el.querySelectorAll("[data-lock]").forEach(b => { b.onclick = () => { const l = new Set(S.set.locks), id = b.dataset.lock; l.has(id) ? l.delete(id) : l.add(id); S.set.locks = [...l]; save(); refresh(); }; });
@@ -302,7 +289,7 @@ function importData() {
       try {
         const o = JSON.parse(rd.result);
         if (!o || !Array.isArray(o.tx)) throw new Error("format");
-        S = normalize({v: 2, favs: o.favs || [], tx: o.tx, sc: o.sc, set: o.set, target: o.target, strat: o.strat, started: true});
+        S = normalize({v: 2, favs: o.favs || [], tx: o.tx, sc: o.sc, set: o.set, target: o.target, vis: o.vis, started: true});
         favs.clear(); S.favs.forEach(x => favs.add(x));
         save(); RENDER[MODE](); toast("Portefeuille importé");
       } catch (e) { toast("Ce fichier n'est pas une sauvegarde du site"); }

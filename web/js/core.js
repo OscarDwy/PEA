@@ -74,26 +74,26 @@ const q = (k, right) => `<span class="q${right ? " tipr" : ""}" data-tip="${TIP[
 /* ---------- état enregistré dans le navigateur ---------- */
 const STORE = "pea.v2";
 const CRIT0 = () => ({rules: [], excl: [], noTheme: false, accOnly: false, terMax: null});
+const VIS0 = () => ({v: {}, add: [], from: "pea", sell: false});  // ma vision : avis par marché, titres ajoutés, point de départ, ventes
 const DEFAULTS = () => ({
   v: 2, favs: [], tx: [],
   target: [],                                                   // ma cible : [{id, w}] (w en %)
   sc: {list: [{name: "Scénario 1", lines: [], init: false}], active: 0},
   set: {rf: null, add: 500, crit: CRIT0(),
-    locks: [], prof: {}}
+    locks: []},
+  vis: VIS0()
 });
 /* complète un état lu (navigateur ou fichier importé) avec les réglages apparus depuis */
 function normalize(s) {
   const def = DEFAULTS();
   s.set = Object.assign(def.set, s.set || {});
-  s.set.prof = Object.assign({dd: 0.3, us: 0.3, conv: []}, s.set.prof || {});
-  s.set.prof.conv = (s.set.prof.conv || []).filter(c => c && c.id && c.w > 0);
+  s.vis = Object.assign(VIS0(), s.vis || {}); s.vis.v = s.vis.v || {}; s.vis.add = s.vis.add || [];
   s.set.locks = s.set.locks || [];
   s.set.crit = Object.assign(CRIT0(), s.set.crit || {});
   s.set.crit.rules = (s.set.crit.rules || []).filter(r => r && r.n && (r.f === "countries" || r.f === "sectors"));
   s.set.crit.excl = s.set.crit.excl || [];
   s.sc = s.sc && s.sc.list && s.sc.list.length ? s.sc : def.sc;
   s.favs = s.favs || []; s.tx = s.tx || [];
-  s.strat = (s.strat || []).filter(x => x && x.w && x.log && x.log.length);
   s.target = Array.isArray(s.target) ? s.target.filter(x => x && x.id) : [];
   if (!s.target.length && s.sc.target != null && s.sc.list[s.sc.target]) {     // ancienne cible : un scénario désigné
     const l = s.sc.list[s.sc.target].lines.filter(x => x.id && x.amt > 0), tot = l.reduce((t, x) => t + x.amt, 0);
@@ -329,10 +329,11 @@ const kindOf = a => a.k === "act" ? "Action" : (a.type || "ETF");
 function pickerHTML(cur, ph) {
   return `<div class="pick"><input class="fld" type="text" autocomplete="off" spellcheck="false" value="${cur ? esc(short(cur.name)) : ""}" placeholder="${ph || "Chercher un ETF ou une action…"}"><div class="picklist" hidden></div></div>`;
 }
-function bindPicker(root, onPick, filter) {
+function bindPicker(root, onPick, filter, quiet) {              // quiet : la liste attend qu'on tape
   const inp = root.querySelector("input"), list = root.querySelector(".picklist");
   const show = () => {
     const s = inp.value.trim().toLowerCase(), rank = a => a.name.toLowerCase().includes(s) || a.ticker.toLowerCase() === s ? 0 : 1;   // le nom d'abord, puis les plus gros
+    if (quiet && !s) { list.hidden = true; return; }
     const items = A.filter(a => (!filter || filter(a)) && (!s || (a.name + " " + a.ticker + " " + a.isin + " " + (a.bench || "")).toLowerCase().includes(s)))
       .sort((x, y) => (x.k === y.k ? 0 : x.k === "etf" ? -1 : 1) || (s ? rank(x) - rank(y) || (y.aum || 0) - (x.aum || 0) : x.name.localeCompare(y.name, "fr"))).slice(0, 60);
     list.innerHTML = items.map(a => `<div data-id="${a.id}"><span>${esc(short(a.name))}</span><small>${esc(kindOf(a))} · ${esc(a.ticker)}</small></div>`).join("")
@@ -372,7 +373,8 @@ function setMode(m) {
   MODE = m;
   document.body.className = "m-" + m;
   document.querySelectorAll("#modes .mode").forEach(b => b.classList.toggle("on", b.dataset.m === m));
-  ["pf", "str", "am", "explore", "met"].forEach(x => { $(x).hidden = x !== m; });
+  ["pf", "vis", "explore", "met"].forEach(x => { $(x).hidden = x !== m; });
+  ["pf", "vis", "met"].forEach(x => { if (x !== m) $(x).innerHTML = ""; });      // une page reconstruite à chaque ouverture : pas d'identifiants en double
   RENDER[m] && RENDER[m]();
   window.scrollTo(0, 0);
 }

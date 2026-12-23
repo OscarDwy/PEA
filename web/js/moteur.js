@@ -123,62 +123,114 @@ function equalRisk(keys) {
   return w;
 }
 const ZKEYS = ACT.filter(z => refOf(z));
-/* les parts des autres zones quand celle des États-Unis est imposée */
-function withUS(us) {
-  const rest = equalRisk(ZKEYS.filter(z => z !== "us")), w = {us};
-  Object.keys(rest).forEach(z => { w[z] = rest[z] * (1 - us); });
-  return w;
-}
 
-/* ---------- répartition visée ----------
-   Le réglage fixe la part des États-Unis ; les autres zones se partagent le reste des actions à risque
-   égal ; le monétaire prend ce qu'il faut pour rester sous la perte max. */
-function aim(us, e) {
-  const w = withUS(e > 0 ? Math.min(1, us / e) : 0), t = {ot: 0, cash: 1 - e};
-  ACT.forEach(z => { t[z] = (w[z] || 0) * e; });
-  return t;
+/* ---------- ma vision ----------
+   Le départ est le PEA actuel (ou le portefeuille neutre). Chaque avis déplace le rendement attendu d'un
+   marché ; le modèle de Black-Litterman propage l'effet aux marchés corrélés, puis on garde le portefeuille
+   au meilleur rapport rendement/risque sous ces hypothèses. Sans avis, on retombe exactement sur le départ. */
+const GRID = [
+  ["Zones", ACT.filter(z => refOf(z)).map(z => [z, ZONES[z]])],
+  ["Pays", [["FR0013380607", "France"], ["FR0011869320", "Inde"], ["FR0011871078", "Chine"]]],
+  ["Secteurs et thèmes", [["FR0013412269", "Tech"], ["LU1834983477", "Banques"], ["LU1834986900", "Santé"], ["LU1834987890", "Industrie"], ["FR001400S9V0", "Luxe"], ["FR0011882364", "Eau"]]]
+].map(([t, l]) => [t, l.filter(x => ZONES[x[0]] || (BY.get(x[0]) && PX(BY.get(x[0]))))]);
+const assetOf = k => ZONES[k] ? refOf(k) : BY.get(k);
+const labelOf = k => { for (const [, l] of GRID) { const x = l.find(y => y[0] === k); if (x) return x[1]; } return ZONES[k] || (BY.get(k) ? nick(BY.get(k)) : k); };
+const NOTCH = 0.16, DELTA = 3, TAU = 0.05;                      // force d'un cran d'avis (en ratio de Sharpe), aversion au risque, incertitude du départ
+
+/* poids de départ par marché, et part de monétaire */
+function startOf(P, vis) {
+  const w = {}; ACT.forEach(z => { w[z] = 0; });
+  if (vis.from === "neutre" || !P.rows.length) return {w: equalRisk(ZKEYS), cash: 0};
+  const own = new Set(GRID.flatMap(g => g[1].map(x => x[0])).concat(vis.add).filter(k => !ZONES[k]));
+  let cash = 0;
+  P.rows.forEach(({a, value}) => {
+    const x = value / P.total, k = [...own].find(id => BY.get(id) && BY.get(id).fam === a.fam);
+    if (isCash(a)) { cash += x; return; }
+    if (k) { w[k] = (w[k] || 0) + x; return; }
+    const z = zoneMix(a), eq = ACT.reduce((s, c) => s + z[c], 0); ACT.forEach(c => { w[c] += eq > 0 ? x * z[c] / eq : x / ACT.length; });
+  });
+  if (cash > 0.999) return {w: equalRisk(ZKEYS), cash};
+  Object.keys(w).forEach(k => { w[k] /= 1 - cash; });
+  return {w, cash};
 }
-/* part d'actions compatible avec la perte max, ou null si les États-Unis demandés n'y tiennent pas */
-const _eq = new Map();
-function equityShare(us, dd) {
-  const key = us + "/" + dd; if (_eq.has(key)) return _eq.get(key);
-  let e = 1;
-  for (let k = 0; k < 12; k++) {
-    const t = aim(us, Math.max(e, us)), m = measure(new Map(ACT.filter(z => t[z] > 0).map(z => [refOf(z).id, t[z] * 1000])));
-    e = Math.min(1, dd / (m && m.worst < 0 ? -m.worst : 0.35));
+function covOf(assets) {
+  const R = assets.map(fill), m = R.map(r => { let s = 0; for (let t = T - VOLW; t < T; t++) s += r[t]; return s / VOLW; });
+  return R.map((a, i) => R.map((b, j) => { let s = 0; for (let t = T - VOLW; t < T; t++) s += (a[t] - m[i]) * (b[t] - m[j]); return s / (VOLW - 1) * 52 * (i === j ? 1 : 0.9); }));
+}
+function linsolve(M, b) {
+  const n = b.length, A2 = M.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let i = c + 1; i < n; i++) if (Math.abs(A2[i][c]) > Math.abs(A2[p][c])) p = i;
+    [A2[c], A2[p]] = [A2[p], A2[c]];
+    for (let i = 0; i < n; i++) if (i !== c) { const f = A2[i][c] / A2[c][c]; for (let k = c; k <= n; k++) A2[i][k] -= f * A2[c][k]; }
   }
-  const out = e >= us - 0.005 ? Math.max(e, us) : null;
-  _eq.set(key, out);
+  return A2.map((r, i) => r[n] / r[i]);
+}
+/* portefeuille qui découle des avis : {marché: poids}, monétaire compris */
+function visionOf(P, vis) {
+  const st = startOf(P, vis), V = k => +vis.v[k] || 0, keys = [...new Set(ACT.filter(z => refOf(z)).concat(Object.keys(st.w).filter(k => st.w[k] > 0.001), Object.keys(vis.v).filter(k => k !== "act" && V(k) && assetOf(k))))];
+  const n = keys.length, S = covOf(keys.map(assetOf)), w0 = keys.map(k => st.w[k] || 0), pi = S.map(r => DELTA * r.reduce((s, x, j) => s + x * w0[j], 0)), views = keys.map((k, i) => i).filter(i => V(keys[i]));
+  let mu = pi.slice();
+  if (views.length) {
+    const M = views.map(i => views.map(j => TAU * S[i][j] + (i === j ? TAU * S[i][i] : 0))), q = views.map(i => V(keys[i]) * NOTCH * Math.sqrt(S[i][i]) * (V(keys[i]) > 0 ? 1 : ZONES[keys[i]] ? Math.pow(Math.max(1, w0[i] / 0.25), 0.7) : 0.5)), l = linsolve(M, q);
+    mu = pi.map((x, i) => x + TAU * views.reduce((s, j, k) => s + S[i][j] * l[k], 0));
+  }
+  // un avis positif se voit toujours, un avis seulement négatif réduit sans supprimer
+  const unit = k => assetOf(k).k === "act" ? 0.025 : 0.05, lo = Float64Array.from(keys.map((k, i) => ZONES[k] ? (V(k) >= -1 ? 0.25 * w0[i] : 0) : V(k) > 0 ? V(k) * unit(k) : 0)), sLo = lo.reduce((s, x) => s + x, 0);
+  if (sLo > 0.7) for (let i = 0; i < n; i++) lo[i] *= 0.7 / sLo;
+  const hi = Float64Array.from(keys.map((k, i) => ZONES[k] ? 1 : V(k) > 0 ? Math.max(w0[i], V(k) * 2 * unit(k)) : w0[i]));
+  const L = DELTA * S.reduce((s, r, i) => s + r[i], 0);
+  let w = project(Float64Array.from(w0), lo, hi), y = Float64Array.from(w), t = 1;
+  for (let it = 0; it < 4000; it++) {
+    const g = y.map((_, i) => mu[i] - DELTA * S[i].reduce((s, x, j) => s + x * y[j], 0)), wn = project(y.map((v, i) => v + g[i] / L), lo, hi), tn = (1 + Math.sqrt(1 + 4 * t * t)) / 2; let d = 0;
+    for (let i = 0; i < n; i++) { y[i] = wn[i] + (t - 1) / tn * (wn[i] - w[i]); d = Math.max(d, Math.abs(wn[i] - w[i])); }
+    w = wn; t = tn; if (d < 1e-8) break;
+  }
+  const e = (1 - st.cash) * ({"-1": 0.8, "-2": 0.6}[V("act")] || 1), out = {};
+  keys.forEach((k, i) => { if (w[i] > 0.004) out[k] = w[i]; });
+  const sum = Object.values(out).reduce((s, x) => s + x, 0); Object.keys(out).forEach(k => { out[k] *= e / sum; });
+  if (e < 0.999) out.cash = 1 - e;
   return out;
 }
 
-/* ---------- de la répartition visée aux ordres ----------
-   On cherche les montants qui s'approchent le plus des zones visées, en regardant à travers chaque
-   titre détenu. Vendre a un petit coût dans le calcul : on ne vend que si ça change vraiment quelque chose. */
-function solve(target, ctx) {
-  const {held, V, locks, conv} = ctx, ids = new Set(held.keys()), list = [];
+/* ---------- de la vision aux ordres ----------
+   On cherche les montants qui s'approchent le plus des zones et des titres visés, en regardant à travers
+   chaque ligne détenue. Sans ventes, les lignes actuelles sont un plancher. */
+function proposeVision(P, set, vis) {
+  const held = new Map(P.rows.map(r => [r.a.id, r])), budget = Math.max(0, +set.add || 0), V = P.total + budget;
+  if (!(V > 0)) return null;
+  const target = visionOf(P, vis), ids = new Set(held.keys()), locks = new Set(set.locks), titles = Object.keys(target).filter(k => !ZONES[k]).map(k => { const a = BY.get(k); return [...ids].map(id => BY.get(id)).find(x => x && x.fam === a.fam) || a; });
+  const tw = Object.keys(target).filter(k => !ZONES[k]).map(k => target[k]), tz = zonesOf(Object.keys(target).map(k => [assetOf(k), target[k]])), list = [];
   const add = (a, o) => { if (!a) return; let x = list.find(y => y.a.id === a.id); if (!x) { x = {a, h: held.has(a.id) ? held.get(a.id).value / V : 0, lo: 0, hi: 0}; list.push(x); } Object.assign(x, o(x)); };
-  held.forEach(h => add(h.a, x => ({lo: locks.has(h.a.id) ? x.h : 0, hi: x.h})));
+  held.forEach(h => add(h.a, x => ({lo: vis.sell && !locks.has(h.a.id) ? 0 : x.h, hi: x.h})));
   ACT.concat("cash").forEach(z => { if (target[z] > 1e-6) add(refOf(z, ids), () => ({hi: 1})); });
-  conv.forEach(c => add(BY.get(c.id), x => ({lo: Math.max(x.lo, c.w), hi: Math.max(x.h, c.w)})));
-  let sLo = list.reduce((s, x) => s + x.lo, 0);
-  if (sLo > 1) list.forEach(x => { x.lo /= sLo; });
-  const sHi = list.reduce((s, x) => s + x.hi, 0);
-  if (sHi < 1) list.forEach(x => { x.hi = 1; });
-  const n = list.length, E = list.map(x => ZK.map(z => zoneMix(x.a)[z])), q = ZK.map(z => ({ot: 0.3, us: 6, cash: 3})[z] || 1), T0 = ZK.map(z => target[z] || 0);
-  const lo = Float64Array.from(list.map(x => x.lo)), hi = Float64Array.from(list.map(x => x.hi)), C = 0.02;
-  const L = 2 * E.reduce((s, e) => s + e.reduce((p, v, k) => p + q[k] * v * v, 0), 0) + 1e-9;
+  titles.forEach(a => add(a, () => ({hi: 1})));
+  if (list.reduce((s, x) => s + x.hi, 0) < 1) list.forEach(x => { x.hi = 1; });
+  const F = list.map(x => ZK.map(z => zoneMix(x.a)[z]).concat(titles.map(a => a.id === x.a.id ? 1 : 0))), goal = ZK.map(z => tz[z]).concat(tw), q = ZK.map(z => z === "ot" ? 0.3 : 1).concat(titles.map(() => 1.5));
+  const w = nearest(list, F, goal, q), ctx = {held, V, budget}, r = toOrders(list.map((x, i) => ({a: x.a, want: w[i] * V})), ctx), st = measure(r.after);
+  if (!st) return {small: true, target};
+  const gap = m => { const part = id => m.items.filter(x => x[0].id === id).reduce((s, x) => s + x[1] / m.tot, 0); return ZK.reduce((s, z) => s + (z === "ot" ? 0 : Math.abs(m.z[z] - tz[z])), 0) + titles.reduce((s, a, i) => s + Math.abs(part(a.id) - tw[i]), 0); };
+  const now = measure(new Map(P.rows.map(x => [x.a.id, x.value]))), d0 = now ? gap(now) : 2, d1 = gap(st), reach = d0 < 0.05 || d1 < 0.05 ? 1 : Math.max(0, Math.min(1, 1 - d1 / d0));
+  let need = null;                                              // sans vendre : le montant qui diluerait assez les lignes actuelles
+  if (now) { const all = Math.max(...ACT.map(z => now.z[z] < 0.02 ? 0 : tz[z] > 0.01 ? now.z[z] * P.total / tz[z] : Infinity)); if (isFinite(all)) need = Math.max(0, all - P.total); }
+  return Object.assign(r, {st, target, reach, need});
+}
+/* moindres carrés sous contraintes, avec un petit coût à la vente */
+function nearest(list, F, goal, q) {
+  const n = list.length, lo = Float64Array.from(list.map(x => x.lo)), hi = Float64Array.from(list.map(x => x.hi)), C = 0.02, sLo = lo.reduce((s, x) => s + x, 0);
+  if (sLo > 1) for (let i = 0; i < n; i++) lo[i] /= sLo;
+  const L = 2 * F.reduce((s, e) => s + e.reduce((p, v, k) => p + q[k] * v * v, 0), 0) + 1e-9;
   let w = project(Float64Array.from(list.map(x => x.h)), lo, hi), y = Float64Array.from(w), t = 1;
   for (let it = 0; it < 3000; it++) {
-    const g = ZK.map((_, k) => { let s = -T0[k]; for (let i = 0; i < n; i++) s += E[i][k] * y[i]; return 2 * q[k] * s; });
+    const g = goal.map((v, k) => { let s = -v; for (let i = 0; i < n; i++) s += F[i][k] * y[i]; return 2 * q[k] * s; });
     const z = new Float64Array(n);
-    for (let i = 0; i < n; i++) z[i] = y[i] - (E[i].reduce((s, e, k) => s + e * g[k], 0) - (y[i] < list[i].h - 1e-9 ? C : 0)) / L;
+    for (let i = 0; i < n; i++) z[i] = y[i] - (F[i].reduce((s, e, k) => s + e * g[k], 0) - (y[i] < list[i].h - 1e-9 ? C : 0)) / L;
     const wn = project(z, lo, hi), tn = (1 + Math.sqrt(1 + 4 * t * t)) / 2; let d = 0;
     for (let i = 0; i < n; i++) { y[i] = wn[i] + (t - 1) / tn * (wn[i] - w[i]); d = Math.max(d, Math.abs(wn[i] - w[i])); }
     w = wn; t = tn;
     if (d < 1e-9) break;
   }
-  return list.map((x, i) => ({a: x.a, want: w[i] * V}));
+  return w;
 }
 /* projection sur {lo <= w <= hi, somme(w) = 1} */
 function project(v, lo, hi) {
@@ -223,47 +275,6 @@ function toOrders(goal, ctx) {
   });
   return {orders, after, fees: orders.reduce((s, o) => s + o.fee, 0), left: Math.max(0, cash - spent)};
 }
-
-/* la proposition : elle respecte les réglages, ou elle dit ce qui l'en empêche */
-function propose(P, set) {
-  const held = new Map(P.rows.map(r => [r.a.id, r])), budget = Math.max(0, +set.add || 0), V = P.total + budget, p = set.prof;
-  if (!(V > 0)) return null;
-  const locks = new Set(set.locks.filter(id => held.has(id))), conv = p.conv.filter(c => BY.get(c.id) && PX(BY.get(c.id)));
-  const ctx = {held, V, budget, locks, conv};
-  let e = equityShare(p.us, p.dd), r, st;
-  if (e == null) return {clash: true};
-  for (let k = 0; k < 6; k++) {                                 // tant que la perte dépasse la limite, un peu plus de monétaire
-    r = toOrders(solve(aim(p.us, e), ctx), ctx); st = measure(r.after);
-    if (!st || -st.worst <= p.dd + 0.003) break;
-    e = Math.max(p.us, e * 0.99 * p.dd / -st.worst);
-  }
-  if (!st) return {small: true};
-  const part = id => st.items.filter(x => x[0].id === id).reduce((t, x) => t + x[1] / st.tot, 0);
-  const ok = -st.worst <= p.dd + 0.012 && Math.abs(st.z.us - p.us) <= 0.04 && conv.every(c => part(c.id) >= c.w - 0.04);
-  if (!ok && locks.size) return {locked: [...locks]};
-  if (!ok) return V < 2000 ? {small: true} : {clash: true};
-  return Object.assign(r, {st, need: noSale(P, r, aim(p.us, e))});
-}
-/* sans rien vendre : ce qu'il faudrait investir pour diluer les lignes actuelles jusqu'à la cible */
-function noSale(P, r, t) {
-  if (!r.orders.some(o => o.k === "V")) return null;
-  const z = zonesOf(P.rows.map(x => [x.a, x.value])), all = Math.max(...ACT.map(k => z[k] * P.total < 1 ? 0 : t[k] > 0 ? z[k] * P.total / t[k] : Infinity));
-  return isFinite(all) ? Math.max(0, all - P.total) : null;
-}
-/* les ordres pour passer à une stratégie : {zone ou titre: poids} */
-function proposeFor(P, w, set) {
-  const held = new Map(P.rows.map(x => [x.a.id, x])), budget = Math.max(0, +set.add || 0), V = P.total + budget;
-  if (!(V > 0)) return null;
-  const locks = new Set(set.locks.filter(id => held.has(id))), conv = Object.keys(w).filter(k => !ZONES[k] && w[k] > 0.004).map(id => ({id, w: w[id]}));
-  const t = zonesOf(stratItems(w)), ctx = {held, V, budget, locks, conv}, r = toOrders(solve(t, ctx), ctx), st = measure(r.after);
-  if (!st) return {small: true};
-  const part = id => st.items.filter(x => x[0].id === id).reduce((q, x) => q + x[1] / st.tot, 0);
-  const ok = ZK.every(z => z === "ot" || Math.abs(st.z[z] - t[z]) <= 0.05) && conv.every(c => part(c.id) >= c.w - 0.04);
-  if (!ok) return locks.size ? {locked: [...locks]} : {small: true};
-  return Object.assign(r, {st, need: noSale(P, r, t)});
-}
-/* une stratégie en titres : l'ETF large de chaque zone, plus les titres ajoutés */
-const stratItems = w => Object.keys(w).filter(k => w[k] > 0.0005).map(k => [ZONES[k] ? refOf(k) : BY.get(k), w[k]]).filter(x => x[0]);
 
 /* nom court d'un titre : l'indice suivi plutôt que le nom commercial (le code le suit toujours à l'écran) */
 function nick(a) {
