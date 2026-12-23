@@ -35,20 +35,21 @@ function paintCmp(now, st) {
   bindSeg("cSeg", v => { UI.cmp = v; paintCmp(now, st); });
 }
 
-/* ---------- ordres ---------- */
-function paintTodo(P, o) {
-  const el = $("todo"), p = S.set.prof, names = l => l.map(id => esc(nick(BY.get(id)))).join(", ");
+/* ---------- ordres (affichés ici et depuis une stratégie) ---------- */
+function paintTodo(P, o, el, again) {
+  el = el || $("todo"); again = again || renderAm;
+  const names = l => l.map(id => esc(nick(BY.get(id)))).join(", ");
   const msg = (t, h) => { el.innerHTML = `<h2>À faire</h2><p class="void">${t}</p>${h || ""}`; };
-  if (!o) return msg("Montant ou lignes à saisir", `<button class="btn" id="toLines">Saisir mes lignes</button>`), $("toLines").onclick = () => setMode("pf");
-  if (o.small) return msg("Montant trop faible pour ces réglages");
-  if (o.clash) return msg("Réglages incompatibles entre eux", p.conv.length ? `<p class="void">Convictions à réduire, ou perte max à augmenter</p>` : "");
-  if (o.locked) { msg(`Impossible en gardant ${names(o.locked)}`, `<button class="btn primary" id="unlock">Déverrouiller</button>`); $("unlock").onclick = () => { S.set.locks = []; save(); renderAm(); }; return; }
+  if (!o) { msg("Montant ou lignes à saisir", `<button class="btn" id="toLines">Saisir mes lignes</button>`); $("toLines").onclick = () => { closeAll(); setMode("pf"); }; return; }
+  if (o.small) return msg("Montant trop faible pour cette répartition");
+  if (o.clash) return msg("Réglages incompatibles entre eux", S.set.prof.conv.length ? `<p class="void">Convictions à réduire, ou perte max à augmenter</p>` : "");
+  if (o.locked) { msg(`Impossible en gardant ${names(o.locked)}`, `<button class="btn primary" id="unlock">Déverrouiller</button>`); $("unlock").onclick = () => { S.set.locks = []; save(); again(); }; return; }
   if (!o.orders.length) return msg("Rien, ton PEA correspond déjà");
   const grp = (k, t) => { const l = o.orders.filter(x => x.k === k); return l.length ? `<h3><span>${t}</span><span class="num">${eur(l.reduce((s, x) => s + x.amt, 0))}</span></h3>${l.map(x => `<div class="od"><div><button class="link" data-open="${x.a.id}">${esc(nick(x.a))}</button><small>${esc(x.a.ticker)}${isCash(x.a) && x.a.perf.Y1 != null ? `, ${pct(x.a.perf.Y1, 1)} sur 1 an` : ""}</small></div><span class="num">${num(x.n, x.n % 1 ? 2 : 0)} part${x.n >= 2 ? "s" : ""}</span><b class="num">${eur(x.amt)}</b></div>`).join("")}` : ""; };
   el.innerHTML = `<h2>À faire</h2>${grp("V", "Vendre")}${grp("A", "Acheter")}
     <dl class="tf"><div><dt>Courtage</dt><dd class="num">${eur2(o.fees)}</dd></div><div><dt>Non investi</dt><dd class="num">${eur(o.left)}</dd></div>${o.need > S.set.add ? `<div><dt>Même résultat sans vendre</dt><dd class="num">${eur(Math.ceil(o.need / 100) * 100)} à investir</dd></div>` : ""}</dl>
     ${S.demo ? "" : `<button class="btn primary big" id="done">C'est fait</button>`}`;
-  el.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => openDrawer(b.dataset.open); });
+  el.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => { closeAll(); openDrawer(b.dataset.open); }; });
   if ($("done")) $("done").onclick = () => openOrdersDialog({orders: o.orders, deposit: P.hasDep ? S.set.add : 0});
 }
 

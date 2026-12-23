@@ -302,7 +302,7 @@ function importData() {
       try {
         const o = JSON.parse(rd.result);
         if (!o || !Array.isArray(o.tx)) throw new Error("format");
-        S = normalize({v: 2, favs: o.favs || [], tx: o.tx, sc: o.sc, set: o.set, target: o.target, started: true});
+        S = normalize({v: 2, favs: o.favs || [], tx: o.tx, sc: o.sc, set: o.set, target: o.target, strat: o.strat, started: true});
         favs.clear(); S.favs.forEach(x => favs.add(x));
         save(); RENDER[MODE](); toast("Portefeuille importé");
       } catch (e) { toast("Ce fichier n'est pas une sauvegarde du site"); }

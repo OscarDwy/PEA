@@ -93,6 +93,7 @@ function normalize(s) {
   s.set.crit.excl = s.set.crit.excl || [];
   s.sc = s.sc && s.sc.list && s.sc.list.length ? s.sc : def.sc;
   s.favs = s.favs || []; s.tx = s.tx || [];
+  s.strat = (s.strat || []).filter(x => x && x.w && x.log && x.log.length);
   s.target = Array.isArray(s.target) ? s.target.filter(x => x && x.id) : [];
   if (!s.target.length && s.sc.target != null && s.sc.list[s.sc.target]) {     // ancienne cible : un scénario désigné
     const l = s.sc.list[s.sc.target].lines.filter(x => x.id && x.amt > 0), tot = l.reduce((t, x) => t + x.amt, 0);
@@ -244,7 +245,8 @@ function loadHist(a) {
     _wait.set(a.id, [res]);
     const fallback = () => {                                    // à défaut : série hebdomadaire embarquée
       const h = {d: [], v: [], bd: [], bv: [], weekly: true};
-      for (let t = a.wr; t < T; t++) { h.d.push(DATA.weeks[t]); h.v.push(a.w[t - a.w0]); }
+      const last = dayOf((a.mkt && a.mkt.date) || a.navDate || today());   // la semaine en cours s'arrête au dernier cours connu
+      for (let t = a.wr; t < T; t++) { h.d.push(Math.min(DATA.weeks[t], last)); h.v.push(a.w[t - a.w0]); }
       window.__H(a.id, h);
     };
     const s = document.createElement("script");
@@ -286,10 +288,10 @@ function lineChart(key, canvas, series, opt) {
       borderWidth: s.dash ? 1.5 : 2, borderDash: s.dash ? [5, 4] : [], pointRadius: 0, pointHoverRadius: 4, tension: 0, stepped: s.stepped || false}))},
     options: {responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
       interaction: {mode: "index", intersect: false},
-      plugins: {legend: {display: series.length > 1, position: "bottom"},
+      plugins: {legend: {display: series.length > 1 && !opt.bare, position: "bottom"},
         tooltip: {callbacks: {title: it => new Date(it[0].parsed.x).toLocaleDateString("fr-FR", {timeZone: "UTC"}),
           label: it => `${it.dataset.label} : ${opt.fmt ? opt.fmt(it.parsed.y) : num(it.parsed.y, 1)}`}}},
-      scales: {x: {type: "linear", grid: {display: false}, ticks: {maxTicksLimit: 7,
+      scales: {x: {type: "linear", min: opt.bare ? Math.min(...xs) : undefined, max: opt.bare ? Math.max(...xs) : undefined, grid: {display: false}, ticks: {maxTicksLimit: 7,
           callback: v => new Date(v).toLocaleDateString("fr-FR", xfmt)}},
         y: {ticks: {callback: v => nf(v, dec) + (opt.unit || "")}}}}
   });
@@ -370,7 +372,7 @@ function setMode(m) {
   MODE = m;
   document.body.className = "m-" + m;
   document.querySelectorAll("#modes .mode").forEach(b => b.classList.toggle("on", b.dataset.m === m));
-  ["pf", "am", "explore", "met"].forEach(x => { $(x).hidden = x !== m; });
+  ["pf", "str", "am", "explore", "met"].forEach(x => { $(x).hidden = x !== m; });
   RENDER[m] && RENDER[m]();
   window.scrollTo(0, 0);
 }

@@ -13,6 +13,7 @@ RENDER.met = function () {
     ${row("Crises testées", "Mars 2020 et année 2022, la pire des deux compte")}
     ${row("Convictions", "Poids choisi, le reste s'ajuste autour")}
     ${row("Ordres", `Parts entières, ${eur(FEES.minBuy)} minimum par achat, frais BoursoBank Découverte`)}
+    ${row("Stratégies", "Poids constants, un titre trop récent emprunte le passé des ETF larges de ses zones<br><b>Suivi</b> : vrais cours depuis la création, mis à jour chaque soir")}
     ${row("Limites", "Passé seulement, aucune prévision de rendement")}
     ${row("Titres", "ETF Amundi et actions du SBF 120")}</div>`;
   $("met").querySelectorAll("[data-open]").forEach(b => { b.onclick = () => openDrawer(b.dataset.open); });

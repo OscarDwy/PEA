@@ -5,6 +5,7 @@ Un site pour voir ce que contient vraiment un PEA et décider quoi acheter : les
 https://oscardwy.github.io/PEA/
 
 - **Mon PEA** : les pays, secteurs et entreprises derrière les lignes, la performance, le risque.
+- **Stratégies** : des répartitions construites en tirant des barres, rejouées sur 10 ans puis suivies avec les vrais cours.
 - **Améliorer** : trois réglages, l'avant et l'après, les ordres à passer. La proposition respecte toujours les réglages.
 - **Catalogue** : tous les titres, avec filtres, fiches et comparateur.
 - **Méthode** : comment le site choisit, avec les chiffres du jour.

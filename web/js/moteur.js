@@ -242,14 +242,28 @@ function propose(P, set) {
   const ok = -st.worst <= p.dd + 0.012 && Math.abs(st.z.us - p.us) <= 0.04 && conv.every(c => part(c.id) >= c.w - 0.04);
   if (!ok && locks.size) return {locked: [...locks]};
   if (!ok) return V < 2000 ? {small: true} : {clash: true};
-  // sans rien vendre : ce qu'il faudrait investir pour diluer les lignes actuelles
-  let need = null;
-  if (r.orders.some(o => o.k === "V")) {
-    const z = zonesOf(P.rows.map(x => [x.a, x.value])), t = aim(p.us, e), all = Math.max(...ACT.map(k => z[k] * P.total < 1 ? 0 : t[k] > 0 ? z[k] * P.total / t[k] : Infinity));
-    if (isFinite(all)) need = Math.max(0, all - P.total);
-  }
-  return Object.assign(r, {st, need});
+  return Object.assign(r, {st, need: noSale(P, r, aim(p.us, e))});
 }
+/* sans rien vendre : ce qu'il faudrait investir pour diluer les lignes actuelles jusqu'à la cible */
+function noSale(P, r, t) {
+  if (!r.orders.some(o => o.k === "V")) return null;
+  const z = zonesOf(P.rows.map(x => [x.a, x.value])), all = Math.max(...ACT.map(k => z[k] * P.total < 1 ? 0 : t[k] > 0 ? z[k] * P.total / t[k] : Infinity));
+  return isFinite(all) ? Math.max(0, all - P.total) : null;
+}
+/* les ordres pour passer à une stratégie : {zone ou titre: poids} */
+function proposeFor(P, w, set) {
+  const held = new Map(P.rows.map(x => [x.a.id, x])), budget = Math.max(0, +set.add || 0), V = P.total + budget;
+  if (!(V > 0)) return null;
+  const locks = new Set(set.locks.filter(id => held.has(id))), conv = Object.keys(w).filter(k => !ZONES[k] && w[k] > 0.004).map(id => ({id, w: w[id]}));
+  const t = zonesOf(stratItems(w)), ctx = {held, V, budget, locks, conv}, r = toOrders(solve(t, ctx), ctx), st = measure(r.after);
+  if (!st) return {small: true};
+  const part = id => st.items.filter(x => x[0].id === id).reduce((q, x) => q + x[1] / st.tot, 0);
+  const ok = ZK.every(z => z === "ot" || Math.abs(st.z[z] - t[z]) <= 0.05) && conv.every(c => part(c.id) >= c.w - 0.04);
+  if (!ok) return locks.size ? {locked: [...locks]} : {small: true};
+  return Object.assign(r, {st, need: noSale(P, r, t)});
+}
+/* une stratégie en titres : l'ETF large de chaque zone, plus les titres ajoutés */
+const stratItems = w => Object.keys(w).filter(k => w[k] > 0.0005).map(k => [ZONES[k] ? refOf(k) : BY.get(k), w[k]]).filter(x => x[0]);
 
 /* nom court d'un titre : l'indice suivi plutôt que le nom commercial (le code le suit toujours à l'écran) */
 function nick(a) {
