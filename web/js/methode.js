@@ -1,20 +1,19 @@
 "use strict";
 /* Page Méthode : les règles, avec les chiffres du jour */
 RENDER.met = function () {
-  const w = equalRisk(ZKEYS), zs = ZKEYS.slice().sort((x, y) => w[y] - w[x]), row = (l, h) => `<section><h2>${l}</h2><div>${h}</div></section>`;
+  const w = equalRiskOf(ZKEYS.map(z => refOf(z))), zs = ZKEYS.map((z, i) => [z, w[i]]).sort((x, y) => y[1] - x[1]), row = (l, h) => `<section><h2>${l}</h2><div>${h}</div></section>`;
   $("met").innerHTML = `<div class="wrap metw"><h1>Méthode</h1>
     ${row("Exposition", "Pays, secteurs et entreprises réels derrière chaque ETF")}
-    ${row("Départ", "<b>Mon PEA</b> : tes lignes actuelles<br><b>Neutre</b> : même risque dans chaque zone, sur 3 ans de cours")}
-    ${row("Portefeuille neutre", `<table class="tb num"><thead><tr><th>Zone</th><th class="r">Volatilité</th><th class="r">Poids</th><th>ETF</th></tr></thead><tbody>
-      ${zs.map(z => `<tr><td>${ZONES[z]}</td><td class="r">${pctAbs(sdOf(fill(refOf(z))), 1)}</td><td class="r">${pctAbs(w[z], 0)}</td><td class="nm"><button class="link" data-open="${refOf(z).id}">${esc(nick(refOf(z)))}</button> <small>${esc(refOf(z).ticker)}</small></td></tr>`).join("")}</tbody></table>`)}
-    ${row("Avis", "Modèle de Black-Litterman : un avis déplace le rendement attendu d'un marché et de ceux qui lui ressemblent")}
-    ${row("Résultat", "Meilleur rapport rendement/risque si ta vision est juste")}
-    ${row("Secteurs et pays", "Entre 5 et 10 % pour un avis positif, 10 et 20 % pour très positif, moitié moins pour une action")}
-    ${row("Actions", "Négatif : 20 % en fonds monétaire. Très négatif : 40 %")}
-    ${row("Vision atteinte", "Chemin parcouru entre ton PEA et le portefeuille visé")}
-    ${row("Ordres", `Parts entières, ${eur(FEES.minBuy)} minimum par achat, frais BoursoBank Découverte`)}
+    ${row("Je veux", "50 % du portefeuille pour une envie, 70 % pour deux, 80 % pour trois, 85 % au-delà. Une action pèse trois fois moins")}
+    ${row("J'évite", "Marchés : 0 %. Secteurs : l'ETF large est remplacé par ses autres secteurs, ou par de grandes actions françaises")}
+    ${row("Le reste", `Même risque dans chaque zone, sur 3 ans de cours
+      <table class="tb num"><thead><tr><th>Zone</th><th class="r">Volatilité</th><th class="r">Poids</th><th>ETF</th></tr></thead><tbody>
+      ${zs.map(([z, x]) => `<tr><td>${ZONES[z]}</td><td class="r">${pctAbs(sdOf(fill(refOf(z))), 1)}</td><td class="r">${pctAbs(x, 0)}</td><td class="nm"><button class="link" data-open="${refOf(z).id}">${esc(nick(refOf(z)))}</button> <small>${esc(refOf(z).ticker)}</small></td></tr>`).join("")}</tbody></table>`)}
+    ${row("Risque", "<b>Prudent</b> : 6 % de volatilité, complété en fonds monétaire<br><b>Modéré</b> : 10 %<br><b>Dynamique</b> : 100 % actions<br><b>Offensif</b> : les marchés qui bougent le plus")}
+    ${row("Luxe", "Mesuré sur les 10 premières lignes des ETF")}
     ${row("Perte en krach", "Mars 2020 ou année 2022, la pire des deux, avec les poids affichés")}
-    ${row("Limites", "Le site ne juge pas tes avis. Risques mesurés sur le passé")}
+    ${row("Ordres", `Parts entières, ${eur(FEES.minBuy)} minimum par achat, frais BoursoBank Découverte`)}
+    ${row("Limites", "Le site ne juge pas ta vision. Tout est mesuré sur le passé")}
     ${row("Titres", "ETF Amundi et actions du SBF 120")}</div>`;
   $("met").querySelectorAll("[data-open]").forEach(b => { b.onclick = () => openDrawer(b.dataset.open); });
 };

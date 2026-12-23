@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const TXLAB = {A: "Achat", V: "Vente", D: "Versement"};
-const UI = {view: "c", cmp: "z"};                               // vues choisies : répartition, comparaison
+const UI = {view: "c"};                               // vue choisie de la répartition
 let NOW = null;                                                 // mesures du portefeuille d'aujourd'hui
 const C_NOW = "#7a828d", C_ACC = "#4c8dff";
 
@@ -47,7 +47,7 @@ function loadDemo() {
     const k = t0 - a.w0, px = k >= 0 ? PX(a) * a.w[k] / a.w[a.w.length - 1] : PX(a);
     S.tx.push({u: uid(), k: "A", d: d0, id, q: Math.max(1, Math.round(amt / px)), p: +px.toFixed(3), f: 0});
   });
-  S.demo = true; S.set.add = 3000; S.vis = VIS0(); S.vis.v = {us: -1, em: 1, LU1834983477: 1}; save();
+  S.demo = true; S.set.add = 3000; S.vis = VIS0(); S.vis.t = {us: -1, fr: 1}; save();
 }
 
 /* ---------- répartition par zone, pays, secteur ou entreprise ---------- */
@@ -90,7 +90,7 @@ function renderPf() {
   if (!S.tx.length && !S.started) loadDemo();
   $("pf").innerHTML = `<div class="wrap">
     ${demoBar()}
-    <div class="hero"><div><h1 class="num" id="tot"></h1><p id="gain" class="num"></p></div><button class="btn primary big" id="go">Ma vision</button></div>
+    <div class="hero"><div><h1 class="num" id="tot"></h1><p id="gain" class="num"></p></div><button class="btn primary big" id="go">Construire</button></div>
     <dl class="kpis2" id="kpis"></dl>
     <div class="board">
       <section class="box"><div class="boxh"><h2>Répartition</h2><div class="seg2" id="mapTabs"></div></div>

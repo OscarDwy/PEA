@@ -5,7 +5,7 @@ Un site pour voir ce que contient vraiment un PEA et décider quoi acheter : les
 https://oscardwy.github.io/PEA/
 
 - **Mon PEA** : les pays, secteurs et entreprises derrière les lignes, la performance, le risque.
-- **Ma vision** : un avis par marché, de très négatif à très positif, le portefeuille qui en découle et les ordres à passer, avec ou sans ventes.
+- **Construire** : on touche ou on écrit seulement ce qu'on veut et ce qu'on évite, le portefeuille se refait et donne les ordres à passer, avec ou sans ventes.
 - **Catalogue** : tous les titres, avec filtres, fiches et comparateur.
 - **Méthode** : comment le site choisit, avec les chiffres du jour.
 
@@ -13,10 +13,11 @@ Les positions restent dans le navigateur. Rien n'est envoyé à un serveur.
 
 ## La méthode
 
-1. Le départ est le PEA actuel, vu à travers ses ETF, ou un portefeuille neutre où chaque zone apporte la même part du risque (*equal risk contribution*).
-2. Les avis entrent dans le modèle de Black-Litterman (1992) : chacun déplace le rendement attendu d'un marché et, par les corrélations, celui des marchés proches.
-3. Le portefeuille visé a le meilleur rapport rendement/risque sous ces hypothèses. Sans avis, il est identique au départ.
-4. Le site cherche les ordres qui s'en approchent le plus (moindres carrés sous contraintes, gradient projeté), puis les arrondit en parts entières, frais compris. Sans ventes, les lignes actuelles servent de plancher.
+1. Ce qui est voulu prend 50 à 85 % du portefeuille selon le nombre d'envies.
+2. Le reste est réparti entre les zones non évitées, avec la même part du risque pour chacune (*equal risk contribution*, sur trois ans de rendements hebdomadaires).
+3. Chaque ETF est regardé en transparence (pays, secteurs, premières lignes) et remplacé s'il contient trop de ce qui est évité. À défaut d'ETF, le site prend les plus grandes actions du thème.
+4. Le niveau de risque vise une volatilité, avec du monétaire pour descendre et des marchés plus mouvementés pour monter.
+5. Les ordres sont en parts entières, frais compris. Sans ventes, le site cherche les achats qui rapprochent le plus de la vision (moindres carrés sous contraintes, gradient projeté).
 
 Avant la création d'un ETF récent, le calcul utilise les ETF larges de ses zones.
 

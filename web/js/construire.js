@@ -1,0 +1,110 @@
+"use strict";
+/* ==========================================================================
+   Page Construire : on touche seulement ce qui compte, ou on l'écrit, et le
+   portefeuille se refait. S.vis = {t: {thème ou titre: 1 | -1}, risk, only, sell}
+   ========================================================================== */
+
+function renderVis() {
+  $("vis").innerHTML = `<div class="wrap">${demoBar()}
+    <div class="board vis"><section class="box" id="wish"></section><div class="res"><section class="box" id="folio"></section><section class="box" id="todo"></section></div></div>${LEGAL}
+    <div class="mbar"><span id="mTxt"></span><button class="btn primary" id="mGo">Voir le portefeuille</button></div></div>`;
+  $("mGo").onclick = () => $("folio").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  bindDemo(); paintWish(); paintFolio();
+}
+RENDER.vis = renderVis;
+
+/* ---------- ce que je veux, ce que j'évite ---------- */
+function setTheme(k, v) { if (v) S.vis.t[k] = v; else delete S.vis.t[k]; }
+function changed() { save(); paintWish(); paintFolio(); }
+function paintWish() {
+  const v = S.vis, own = Object.keys(v.t).filter(k => !THEME.has(k) && BY.get(k)), n = Object.keys(v.t).length;
+  const chip = t => { const s = v.t[t.k] || 0; return `<button class="ch ${s > 0 ? "yes" : s < 0 ? "no" : ""}" data-t="${t.k}" aria-label="${esc(t.n)} : ${s > 0 ? "je veux" : s < 0 ? "j'évite" : "neutre"}">${s ? `<b>${s > 0 ? "+" : "−"}</b>` : ""}${esc(t.n)}</button>`; };
+  $("wish").innerHTML = `<div class="boxh"><h2>Ma vision</h2>${n || v.risk !== 2 ? `<button class="link" id="wClr">Effacer</button>` : ""}</div>
+    <form class="say" id="say"><input id="sayI" placeholder="Peur du luxe, pas d'US, je veux de la France" aria-label="Écris ta vision" autocomplete="off"><button class="btn primary">OK</button></form>
+    <div class="lgd"><span><i class="yes">+</i>Je veux</span><span><i class="no">−</i>J'évite</span></div>
+    ${THEMES.map(([t, l]) => `<h3>${t}</h3><div class="chs">${l.map(chip).join("")}</div>`).join("")}
+    <h3>Un titre précis</h3>${own.length ? `<div class="chs">${own.map(k => chip(themeOf(k))).join("")}</div>` : ""}${pickerHTML(null, "Action ou ETF")}
+    <h3>Risque</h3>${segHTML("wRisk", RISKS.map((x, i) => [i, x.n]), v.risk, "Risque")}
+    ${Object.values(v.t).some(x => x > 0) ? `<label class="only"><input type="checkbox" id="wOnly" ${v.only ? "checked" : ""}> Uniquement ce que je veux</label>` : ""}`;
+  $("wish").querySelectorAll("[data-t]").forEach(b => { b.onclick = () => { const k = b.dataset.t, s = v.t[k] || 0, t = themeOf(k); setTheme(k, s === 0 ? 1 : s > 0 && !t.only ? -1 : 0); changed(); const f = $("wish").querySelector(`[data-t="${k}"]`); if (f) f.focus({preventScroll: true}); }; });
+  $("say").onsubmit = e => { e.preventDefault(); const x = $("sayI").value.trim(); if (!x) return; const r = readVision(x); if (!r.n) { toast("Rien reconnu : essaie « peur du luxe »"); return; } Object.assign(v.t, r.t); if (r.risk != null) v.risk = r.risk; if (r.only) v.only = true; changed(); $("sayI").focus({preventScroll: true}); };
+  bindPicker($("wish").querySelector(".pick"), a => { v.t[a.id] = 1; changed(); }, a => a.pea !== false && a.cat !== "Levier / short" && !isCash(a), true);
+  bindSeg("wRisk", x => { v.risk = +x; changed(); });
+  if ($("wOnly")) $("wOnly").onchange = e => { v.only = e.target.checked; changed(); };
+  if ($("wClr")) $("wClr").onclick = () => { const was = JSON.stringify(v); Object.assign(v, {t: {}, risk: 2, only: false}); changed(); undo("Vision effacée", () => { S.vis = JSON.parse(was); changed(); }); };
+}
+function addVision(id) { S.vis.t[id] = 1; save(); }
+
+/* "peur du luxe, je veux de la France et pas d'US, du risque" -> {t: {lux: -1, fr: 1, us: -1}, risk: 3} */
+const NEG = /peur|crain\w*|mefi\w*|evit\w*|\bpas\b|\bsans\b|\bmoins\b|\bcontre\b|aucun\w*|\bni\b|\bfuir\b|jamais|\bstop\b|\bzero\b|\b0 ?%|deteste/g;
+const AFTER = /trop chere?s?\b|\bcheres?\b|\bchers?\b|baiss\w*|chut\w*|krach\w*|bulle|\bnon\b|s'effondr\w*|me fait peur|font peur/;           // se dit après le nom : « la tech va baisser »
+const POS = /\bok pour\b|je veux|j'aime|\bcroi\w*|confian\w*|\bplus de\b|\bplus d'|davantage|favorable|optimiste|j'adore|\boui\b/g, SOFT = /invest\w*|\bmise\w*|\bmonter?\w*|\bavec\b/g;
+const ALIAS = {"TotalEnergies": "total|totalenergies", "BNP Paribas": "bnp|bnp paribas", "Société Générale": "socgen|societe generale", "STMicroelectronics": "stmicro\\w*", "Dassault Systèmes": "dassault systemes", "L'Oréal": "l'oreal|loreal"};
+function readVision(text) {
+  const plain = x => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’`]/g, "'"), out = {t: {}, risk: null, only: false, n: 0};
+  const order = ["la", "sov", "sma", "as"].map(k => THEME.get(k)).concat([...THEME.values()].filter(t => !["la", "sov", "sma", "as"].includes(t.k)));
+  let mood = 1;
+  plain(text).replace(/(peur[^.,;]*) mais pas /gi, "$1 mais je veux ").split(/[,.;:!?\n]| mais /i).forEach(raw => {
+    let c = raw.toLowerCase().replace(/pas peur/g, "je veux ").replace(/n(e |')(veux|crois|aime|souhaite) plus( de\b| d')?/g, m => "evite".padEnd(m.length)).replace(/(defense|souverainete|autonomie strategique) europeenne/g, "$1");
+    const cues = [], late = c.search(AFTER);
+    for (const m of c.matchAll(NEG)) cues.push([m.index, -1]);
+    for (const m of c.matchAll(POS)) cues.push([m.index, 1]);
+    for (const m of c.matchAll(SOFT)) if (!cues.some(x => x[1] < 0 && x[0] < m.index && m.index - x[0] < 24)) cues.push([m.index, 1]);
+    cues.sort((a, b) => a[0] - b[0]);
+    const moodAt = i => { if (late > i && !cues.some(x => x[0] > i && x[0] < late)) return -1; const before = cues.filter(x => x[0] <= i); return before.length ? before[before.length - 1][1] : cues.length ? 1 : mood; };
+    const set = (k, i) => { const s = moodAt(i); if (s < 0 && THEME.has(k) && THEME.get(k).only) return; out.t[k] = s; out.n++; };
+    const rk = c.search(/risqu\w*|volatil\w*|\bvol\b|agressi\w*|offensi\w*/);
+    if (/prudent\w*|securite|tranquille|defensif|(sans|peu|moins|pas)( trop)?( de| d'aucun)? (risque|vol)/.test(c)) { out.risk = 0; out.n++; } else if (/modere\w*|un peu de (risque|vol)|risque moyen/.test(c)) { out.risk = 1; out.n++; } else if (rk >= 0) { out.risk = moodAt(rk) > 0 ? 3 : 0; out.n++; }
+    let left = c;                                               // un mot reconnu ne sert qu'une fois
+    order.forEach(t => { left = left.replace(new RegExp(t.re.source, "g"), (m, ...x) => { set(t.k, x[x.length - 2]); return " ".repeat(m.length); }); });
+    A.forEach(a => {                                            // les actions par leur nom ; un nom court doit être en capitales
+      if (a.k !== "act") return;
+      const nm = plain(a.name), i = nm.length < 5 ? raw.search(new RegExp("\\b" + nm.toUpperCase().replace(/[^A-Z0-9]/g, ".") + "\\b")) : left.search(new RegExp("\\b(" + (ALIAS[a.name] || nm.toLowerCase().replace(/[^a-z0-9]/g, ".")) + ")\\b"));
+      if (i >= 0) set(a.id, i);
+    });
+    if (/uniquement|seulement|rien d'autre|\b(veux|ne [a-z' ]+) que (d(u|e|es)\b|l)/.test(c) && Object.values(out.t).some(x => x > 0)) out.only = true;
+    if (cues.length) mood = cues[cues.length - 1][1];
+  });
+  return out;
+}
+
+/* ---------- le portefeuille ---------- */
+function paintFolio() {
+  const P = portfolio(), v = S.vis, held = new Map(P.rows.map(x => [x.a.id, x])), B = build(v, held, P.total + (S.set.add || 0)), now = measure(new Map(P.rows.map(x => [x.a.id, x.value]))), max = Math.max(...B.lines.map(x => x.w));
+  const box = $("folio"), first = !box.firstChild;
+  if (first) box.innerHTML = `<div class="boxh"><h2>Portefeuille proposé</h2></div><div id="fOn"></div><div id="fLn"></div><dl class="pst" id="fKp"></dl><div class="ptop"><div id="pNum"></div><div id="pSeg"></div></div><div class="pch"><canvas id="pCh"></canvas></div>`;
+  const pcs = (t, s) => pctAbs(expoTo(t, s), 0);
+  $("fOn").innerHTML = B.on.length ? `<div class="goals">${B.on.map(({t, s}) => B.no.includes(t) ? `<div><b>${esc(t.n)}</b><span>aucun titre compatible</span></div>` : `<div><b>${s > 0 ? "+" : "−"} ${esc(t.n)}</b><span class="num">${now ? `${pcs(t, now)} → ` : ""}<em>${pcs(t, B.st)}</em></span></div>`).join("")}</div>` : "";
+  $("fLn").innerHTML = B.lines.map(x => `<div class="fl2"><div class="n"><button class="link" data-open="${x.a.id}">${esc(nick(x.a))}</button><small>${esc(x.why.join(", "))}</small></div><span class="t"><i style="width:${barW(x.w, max)}%"></i></span><b class="num">${pctAbs(x.w, 0)}</b></div>`).join("");
+  $("fLn").querySelectorAll("[data-open]").forEach(b => { b.onclick = () => openDrawer(b.dataset.open); });
+  $("fKp").innerHTML = KPI.map(([l, f, tip]) => `<div title="${tip}"><dt>${l}</dt><dd class="num">${f(B.st)}${now ? `<small>ton PEA ${f(now)}</small>` : ""}</dd></div>`).join("");
+  paintPast(B.st, now, !first); paintTodo(P, B);
+  $("mTxt").innerHTML = `${B.lines.length} lignes<b class="num">${pct(B.st.worst, 0)}</b> en krach`;
+}
+let _yrs = 10;
+function paintPast(st, now, quick) {
+  const START = 10000, from = Math.max(0, T - 1 - Math.round(_yrs * 52.18)), path = l => { const r = replay(l), o = [{x: weekMs(from), y: START}]; let v = START; for (let t = from + 1; t < T; t++) { v *= 1 + r[t]; o.push({x: weekMs(t), y: v}); } return o; };
+  const a = path(st.items), b = now ? path(now.items) : null, e = x => x[x.length - 1].y, dot = (c, l) => `<span><i style="background:${c}"></i>${l}</span>`;
+  if (!$("yrs")) { $("pSeg").innerHTML = segHTML("yrs", [[1, "1 an"], [5, "5 ans"], [10, "10 ans"]], _yrs, "Période"); }
+  bindSeg("yrs", v => { _yrs = +v; $("pSeg").innerHTML = ""; paintPast(st, now); });
+  $("pNum").innerHTML = `<h3>${eur(START)} il y a ${_yrs} an${_yrs > 1 ? "s" : ""}</h3><div class="pk2">${dot(C_ACC, "Proposé")}<em class="num">${eur(e(a))}</em>${b ? `${dot(C_NOW, "Ton PEA")}<em class="num">${eur(e(b))}</em>` : ""}</div>`;
+  const sets = (b ? [{label: "Ton PEA", data: b, color: C_NOW}] : []).concat([{label: "Proposé", data: a, color: C_ACC}]), ch = charts.past;
+  if (quick && ch && ch.canvas === $("pCh") && ch.data.datasets.length === sets.length) { sets.forEach((x, i) => { ch.data.datasets[i].data = x.data; }); ch.options.scales.x.min = a[0].x; ch.update("none"); }
+  else lineChart("past", $("pCh"), sets, {fmt: eur, unit: " €", bare: true});
+}
+
+/* ---------- comment y aller ---------- */
+function paintTodo(P, B) {
+  const has = P.rows.length > 0, v = S.vis, o = ordersFor(P, B, S.set, v.sell), el = $("todo");
+  const grp = (k, t) => { const l = o.orders.filter(x => x.k === k); return l.length ? `<h3><span>${t}</span><span class="num">${eur(l.reduce((s, x) => s + x.amt, 0))}</span></h3>${l.map(x => `<div class="od"><div><button class="link" data-open="${x.a.id}">${esc(nick(x.a))}</button><small>${esc(x.a.ticker)}${isCash(x.a) && x.a.perf.Y1 != null ? `, ${pct(x.a.perf.Y1, 1)} sur 1 an` : ""}</small></div><span class="num">${num(x.n, x.n % 1 ? 2 : 0)} part${x.n >= 2 ? "s" : ""}</span><b class="num">${eur(x.amt)}</b></div>`).join("")}` : ""; };
+  const list = !o ? `<p class="void">Montant à investir, ou PEA à remplir</p><button class="btn" id="toFill">Remplir mon PEA</button>`
+    : !o.orders.length ? `<p class="void">${S.set.add && S.set.add < FEES.minBuy ? `Achat minimum : ${eur(FEES.minBuy)}` : has && !v.sell && !S.set.add ? "Montant à investir, ou ventes à autoriser" : "Rien à passer"}</p>`
+    : `${grp("V", "Vendre")}${grp("A", "Acheter")}${has && !v.sell && o.st && B.on.length ? `<div class="aft"><span>Après ces achats</span>${B.on.filter(x => !B.no.includes(x.t)).map(({t}) => `<span>${esc(t.n)} <b class="num">${pctAbs(expoTo(t, o.st), 0)}</b></span>`).join("")}</div>` : ""}
+      <dl class="tf"><div><dt>Courtage</dt><dd class="num">${eur2(o.fees)}</dd></div><div><dt>Non investi</dt><dd class="num">${eur(o.left)}</dd></div></dl>${S.demo ? "" : `<button class="btn primary big" id="done">C'est fait</button>`}`;
+  el.innerHTML = `<div class="boxh"><h2>Ordres à passer</h2></div><div class="setbar"><div class="f"><span>À investir</span><label class="money"><input id="budget" inputmode="numeric" class="num" aria-label="Montant à investir" value="${S.set.add ? nf(S.set.add, 0) : ""}" placeholder="0">€</label></div>${has ? `<div class="f"><span>Mes lignes actuelles</span>${segHTML("vSell", [[0, "Je les garde"], [1, "Je peux vendre"]], v.sell ? 1 : 0, "Mes lignes actuelles")}</div>` : ""}</div>${list}`;
+  const b = $("budget"); b.onchange = () => { S.set.add = Math.round(numOf(b.value)); save(); paintFolio(); }; b.onkeydown = e => { if (e.key === "Enter") b.blur(); };
+  if (has) bindSeg("vSell", x => { v.sell = x === "1"; save(); paintTodo(P, B); });
+  el.querySelectorAll("[data-open]").forEach(x => { x.onclick = () => openDrawer(x.dataset.open); });
+  if ($("toFill")) $("toFill").onclick = openFill;
+  if ($("done")) $("done").onclick = () => openOrdersDialog({orders: o.orders, deposit: P.hasDep ? S.set.add : 0});
+}

@@ -74,7 +74,7 @@ const q = (k, right) => `<span class="q${right ? " tipr" : ""}" data-tip="${TIP[
 /* ---------- état enregistré dans le navigateur ---------- */
 const STORE = "pea.v2";
 const CRIT0 = () => ({rules: [], excl: [], noTheme: false, accOnly: false, terMax: null});
-const VIS0 = () => ({v: {}, add: [], from: "pea", sell: false});  // ma vision : avis par marché, titres ajoutés, point de départ, ventes
+const VIS0 = () => ({t: {}, risk: 2, only: false, sell: false});    // ma vision : thèmes voulus (1) ou évités (-1), risque, rien d'autre, ventes acceptées
 const DEFAULTS = () => ({
   v: 2, favs: [], tx: [],
   target: [],                                                   // ma cible : [{id, w}] (w en %)
@@ -87,7 +87,7 @@ const DEFAULTS = () => ({
 function normalize(s) {
   const def = DEFAULTS();
   s.set = Object.assign(def.set, s.set || {});
-  s.vis = Object.assign(VIS0(), s.vis || {}); s.vis.v = s.vis.v || {}; s.vis.add = s.vis.add || [];
+  s.vis = s.vis && s.vis.t ? Object.assign(VIS0(), s.vis) : VIS0();
   s.set.locks = s.set.locks || [];
   s.set.crit = Object.assign(CRIT0(), s.set.crit || {});
   s.set.crit.rules = (s.set.crit.rules || []).filter(r => r && r.n && (r.f === "countries" || r.f === "sectors"));

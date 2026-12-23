@@ -109,8 +109,8 @@ function measure(values) {
 
 /* ---------- répartition entre zones ---------- */
 /* chaque zone apporte la même part du risque */
-function equalRisk(keys) {
-  const R = keys.map(z => fill(refOf(z))), n = keys.length, S = [];
+function equalRiskOf(assets) {
+  const R = assets.map(fill), n = assets.length, S = [];
   const mean = R.map(r => { let m = 0; for (let t = T - VOLW; t < T; t++) m += r[t]; return m / VOLW; });
   for (let i = 0; i < n; i++) { S.push([]); for (let j = 0; j < n; j++) { let v = 0; for (let t = T - VOLW; t < T; t++) v += (R[i][t] - mean[i]) * (R[j][t] - mean[j]); S[i].push(v / (VOLW - 1)); } }
   const x = S.map((row, i) => 1 / Math.sqrt(row[i]));
@@ -118,102 +118,132 @@ function equalRisk(keys) {
     let c = 0; for (let j = 0; j < n; j++) if (j !== i) c += S[i][j] * x[j];
     x[i] = (-c + Math.sqrt(c * c + 4 * S[i][i] / n)) / (2 * S[i][i]);
   }
-  const s = x.reduce((p, v) => p + v, 0), w = {};
-  keys.forEach((z, i) => { w[z] = x[i] / s; });
-  return w;
+  const s = x.reduce((p, v) => p + v, 0);
+  return x.map(v => v / s);
 }
 const ZKEYS = ACT.filter(z => refOf(z));
 
-/* ---------- ma vision ----------
-   Le départ est le PEA actuel (ou le portefeuille neutre). Chaque avis déplace le rendement attendu d'un
-   marché ; le modèle de Black-Litterman propage l'effet aux marchés corrélés, puis on garde le portefeuille
-   au meilleur rapport rendement/risque sous ces hypothèses. Sans avis, on retombe exactement sur le départ. */
-const GRID = [
-  ["Zones", ACT.filter(z => refOf(z)).map(z => [z, ZONES[z]])],
-  ["Pays", [["FR0013380607", "France"], ["FR0011869320", "Inde"], ["FR0011871078", "Chine"]]],
-  ["Secteurs et thèmes", [["FR0013412269", "Tech"], ["LU1834983477", "Banques"], ["LU1834986900", "Santé"], ["LU1834987890", "Industrie"], ["FR001400S9V0", "Luxe"], ["FR0011882364", "Eau"]]]
-].map(([t, l]) => [t, l.filter(x => ZONES[x[0]] || (BY.get(x[0]) && PX(BY.get(x[0]))))]);
-const assetOf = k => ZONES[k] ? refOf(k) : BY.get(k);
-const labelOf = k => { for (const [, l] of GRID) { const x = l.find(y => y[0] === k); if (x) return x[1]; } return ZONES[k] || (BY.get(k) ? nick(BY.get(k)) : k); };
-const NOTCH = 0.16, DELTA = 3, TAU = 0.05;                      // force d'un cran d'avis (en ratio de Sharpe), aversion au risque, incertitude du départ
+/* ---------- thèmes ----------
+   Ce qu'on peut vouloir ou éviter. x : part d'un titre exposée au thème, à travers ses pays, ses secteurs ou
+   ses premières lignes. cars : les ETF pour l'acheter, par ordre de préférence. pick : à défaut, des actions. */
+const sectorOf = (...n) => a => (a.sectors || []).reduce((s, x) => s + (n.includes(x[0]) ? x[1] : 0), 0);
+const countryOf = c => a => (a.countries || []).reduce((s, x) => s + (x[0] === c ? x[1] : 0), 0);
+const firmsOf = re => a => a.k === "act" ? (re.test(a.name) ? 1 : 0) : (a.top10 || []).reduce((s, x) => s + (re.test(FIRM.name(x[0])) ? x[1] : 0), 0);
+const isFam = id => a => BY.get(id) && a.fam === BY.get(id).fam ? 1 : 0;
+const LUXE = /^(LVMH|Hermès|Kering|Richemont|Cie Financiere Richemo|Christian Dior|Burberry|Moncler|Prada|Ferrari)/i;
+const THEMES = [
+  ["Marchés", [
+    {k: "us", n: "États-Unis", x: a => zoneMix(a).us, cars: ["FR0011871128", "FR0011869270"], re: /\b(etats?[- ]unis|usa?|u\.s\.a?|ameri(que|cain\w*)|s&?p ?500|wall street)\b/},
+    {k: "eu", n: "Europe", x: a => zoneMix(a).eu, cars: ["FR0013412038"], re: /\b(europe|europeen\w*|zone euro)\b/},
+    {k: "fr", n: "France", x: countryOf("France"), cars: ["FR0013380607"], pick: a => a.country === "France", re: /\b(france|francais\w*|cac ?40|cac)\b/},
+    {k: "de", n: "Allemagne", x: countryOf("Allemagne"), cars: ["LU0252633754"], re: /\b(allemagne|allemand\w*|dax)\b/},
+    {k: "it", n: "Italie", x: countryOf("Italie"), cars: ["LU1681037518"], re: /\b(italie|italien\w*)\b/},
+    {k: "es", n: "Espagne", x: countryOf("Espagne"), cars: ["FR0010655746"], re: /\b(espagne|espagnol\w*)\b/},
+    {k: "jp", n: "Japon", x: a => zoneMix(a).jp, cars: ["FR0013411980"], re: /\b(japon|japonais\w*)\b/},
+    {k: "em", n: "Émergents", x: a => zoneMix(a).em, cars: ["FR0013412020", "FR0011869320", "FR0011440478", "FR0013412004"], re: /\bemergent\w*\b/},
+    {k: "cn", n: "Chine", x: countryOf("Chine"), cars: ["FR0011871078"], re: /\b(chine|chinois\w*)\b/},
+    {k: "in", n: "Inde", x: countryOf("Inde"), cars: ["FR0011869320"], re: /\b(inde|indien\w*)\b/},
+    {k: "as", n: "Asie émergente", x: a => ["Chine", "Taïwan", "Inde", "Corée du Sud", "Indonésie", "Thaïlande", "Malaisie", "Philippines"].reduce((s, c) => s + countryOf(c)(a), 0), cars: ["FR0013412012", "FR0011869320"], re: /\b(asie|asiatique\w*|taiwan|coree)\b/},
+    {k: "la", n: "Amérique latine", x: a => ["Brésil", "Mexique", "Chili", "Pérou", "Colombie"].reduce((s, c) => s + countryOf(c)(a), 0), cars: ["FR0013412004"], re: /\b(amerique latine|bresil\w*|mexique|latam)\b/}]],
+  ["Secteurs", [
+    {k: "tech", n: "Tech", x: sectorOf("Technologie"), cars: ["FR0013412269", "LU1834988518"], re: /\b(tech\w*|ia|intelligence artificielle|semi[- ]?conducteurs?|nasdaq|gafam)\b/},
+    {k: "fin", n: "Banques", x: sectorOf("Finance"), cars: ["LU1834983477"], re: /\b(banques?|bancaire\w*|financ\w*|assurances?)\b/},
+    {k: "san", n: "Santé", x: sectorOf("Santé"), cars: ["LU1834986900"], re: /\b(sante|pharma\w*|medical\w*)\b/},
+    {k: "lux", n: "Luxe", swap: 1, x: a => a.id === "FR001400S9V0" ? 1 : firmsOf(LUXE)(a), cars: ["FR001400S9V0"], pick: a => LUXE.test(a.name), re: /\bluxe\b/},
+    {k: "ind", n: "Industrie", x: sectorOf("Industrie"), cars: ["LU1834987890", "FR0011869270"], re: /\b(industri\w*)\b/},
+    {k: "ene", n: "Énergie", x: sectorOf("Énergie"), cars: [], pick: a => a.sector === "Énergie", re: /\b(energie|petrole|gaz)\b/},
+    {k: "mat", n: "Matières premières", x: sectorOf("Matériaux"), cars: ["LU1834983550"], re: /\b(matieres? premieres?|mines?|minier\w*|metaux)\b/},
+    {k: "con", n: "Consommation", x: sectorOf("Conso. de base"), cars: ["LU1834985845", "FR001400KE06"], re: /\b(conso\w*|alimentaire|alimentation)\b/},
+    {k: "uti", n: "Services publics", x: sectorOf("Services publics"), cars: ["LU1834988864"], re: /\b(services publics|electricite|utilities)\b/},
+    {k: "imm", n: "Immobilier", x: sectorOf("Immobilier"), cars: ["FR0011869304"], pick: a => a.sector === "Immobilier", re: /\b(immobilier|foncieres?)\b/}]],
+  ["Styles", [
+    {k: "div", n: "Dividendes", x: isFam("FR0010717090"), cars: ["FR0010717090"], only: 1, re: /\bdividendes?\b/},
+    {k: "sma", n: "Petites entreprises", x: a => isFam("LU1598689153")(a) || isFam("LU1681038672")(a), cars: ["LU1598689153", "LU1681038672"], only: 1, re: /\b(petites? (entreprises?|boites?|valeurs?|capi\w*)|small ?caps?)\b/},
+    {k: "sov", n: "Souveraineté européenne", x: isFam("LU3180074463"), cars: ["LU3180074463"], only: 1, re: /\b(souverainete|defense|autonomie strategique|armement)\b/},
+    {k: "eau", n: "Eau", x: isFam("FR0011882364"), cars: ["FR0011882364"], only: 1, re: /\beau\b/}]]
+];
+const THEME = new Map(THEMES.flatMap(g => g[1]).map(t => [t.k, t]));
+/* un titre précis se comporte comme un thème */
+function themeOf(k) {
+  if (THEME.has(k)) return THEME.get(k);
+  const a = BY.get(k); if (!a) return null;
+  return {k, n: nick(a), title: true, cars: [k], x: b => b.id === k || (a.k === "etf" && b.fam === a.fam) ? 1 : a.k === "act" && b.k === "etf" ? b.top10.reduce((s, x) => s + (FIRM.name(x[0]) === a.name ? x[1] : 0), 0) : 0};
+}
+const expoTo = (t, st) => st ? st.items.reduce((s, [a, v]) => s + v / st.tot * t.x(a), 0) : 0;
 
-/* poids de départ par marché, et part de monétaire */
-function startOf(P, vis) {
-  const w = {}; ACT.forEach(z => { w[z] = 0; });
-  if (vis.from === "neutre" || !P.rows.length) return {w: equalRisk(ZKEYS), cash: 0};
-  const own = new Set(GRID.flatMap(g => g[1].map(x => x[0])).concat(vis.add).filter(k => !ZONES[k]));
-  let cash = 0;
-  P.rows.forEach(({a, value}) => {
-    const x = value / P.total, k = [...own].find(id => BY.get(id) && BY.get(id).fam === a.fam);
-    if (isCash(a)) { cash += x; return; }
-    if (k) { w[k] = (w[k] || 0) + x; return; }
-    const z = zoneMix(a), eq = ACT.reduce((s, c) => s + z[c], 0); ACT.forEach(c => { w[c] += eq > 0 ? x * z[c] / eq : x / ACT.length; });
+/* ---------- construction ----------
+   Ce qui est voulu prend la plus grosse part ; le reste est réparti entre les zones non évitées, à risque égal ;
+   chaque ETF est remplacé quand il contient trop de ce qui est évité ; le fonds monétaire règle le risque. */
+const RISKS = [{n: "Prudent", vol: 0.06}, {n: "Modéré", vol: 0.1}, {n: "Dynamique"}, {n: "Offensif", hot: true}];
+const BASE = {us: ["FR0011871128", "FR0011869270", "FR001400KE06"], eu: ["FR0013412038", "LU0252633754", "FR0010655746"], jp: ["FR0013411980"], em: ["FR0013412020", "FR0011869320", "FR0011440478", "FR0013412004", "FR0013412012"]};
+const BRICKS = {us: ["FR0013412269", "FR0011869270", "FR001400KE06"], eu: ["LU1834987890", "LU1834986900", "LU1834983477", "LU1834985845", "LU1834988518", "LU1834988864"]};   // une zone en morceaux, quand un secteur est évité
+/* grandes valeurs françaises, de la plus grosse à la plus petite dans le CAC 40 */
+const BIG = "LVMH,TotalEnergies,Hermès,Schneider Electric,L'Oréal,Airbus,Sanofi,Safran,Air Liquide,EssilorLuxottica,BNP Paribas,AXA,Vinci,Danone,Saint-Gobain,Engie,Société Générale,Thales,Legrand,Orange,Crédit Agricole,Veolia,Capgemini,Publicis,Kering,Michelin,Pernod Ricard,Dassault Systèmes,STMicroelectronics,ArcelorMittal,Unibail-Rodamco-Westfield,Klépierre,Gecina,Technip Energies,GTT".split(",");
+const HOT = {us: ["FR0011871110", "FR0013412269"], eu: ["LU1829219390", "LU1834988518", "LU1834983550"], jp: [], em: ["FR0013412012", "FR0011871078"]};
+const WANTED = [0, 0.5, 0.7, 0.8, 0.85];                          // part totale donnée à 1, 2, 3, 4 envies et plus
+
+function build(vis, held, amount) {
+  const on = Object.keys(vis.t).map(k => ({t: themeOf(k), s: vis.t[k]})).filter(x => x.t), want = on.filter(x => x.s > 0).map(x => x.t), avoid = on.filter(x => x.s < 0).map(x => x.t);
+  const bad = a => avoid.reduce((s, t) => s + Math.max(t.x(a), t.swap && ["FR0013412038", "FR0013380607"].includes(a.id) ? 0.03 : 0), 0), risk = RISKS[vis.risk], lines = new Map();
+  const sect = avoid.some(t => THEMES[1][1].includes(t)), out0 = a => sect && bad(a) > 0.02;     // un secteur évité ne doit pas rester caché dans un ETF large d'Europe ou de France
+  const own = a => (held && [...held.keys()].map(id => BY.get(id)).find(b => b && b.fam === a.fam && b.k === a.k)) || a;     // une part du même indice déjà détenue suffit
+  const live = l => l.map(id => BY.get(id)).filter(a => a && PX(a) && !a.stale);
+  const put = (a, w, why) => { a = own(a); const x = lines.get(a.id); if (x) { x.w += w; if (!x.why.includes(why)) x.why.push(why); } else lines.set(a.id, {a, w, why: [why]}); };
+  const LIM = 0.12, clean = (l, max) => { const s = l.slice().sort((x, y) => bad(x) - bad(y)); return l.find(a => bad(a) <= LIM) || (s[0] && bad(s[0]) <= max ? s[0] : null); }, no = [];
+  // une zone sans le secteur évité : ses autres secteurs, séparément
+  const bricks = (k, ref) => { if (!sect || !BRICKS[k] || !ref || bad(ref) <= (k === "us" ? 0.04 : 0.02)) return null; const l = live(BRICKS[k]).filter(a => bad(a) <= 0.02).slice(0, amount < 6000 ? 3 : 5); return l.length > 1 ? l : null; };
+  const few = (l, w) => l.slice(0, Math.max(1, Math.floor(w * (risk.vol ? risk.vol / 0.125 : 1) / 0.05)));                                         // pas de ligne minuscule
+  // les envies
+  const units = want.map(t => t.title && BY.get(t.k).k === "act" ? 0.3 : 1), nW = units.reduce((s, x) => s + x, 0), i = Math.min(4, nW), W = !want.length ? 0 : vis.only ? 1 : WANTED[Math.floor(i)] + (i - Math.floor(i)) * ((WANTED[Math.ceil(i)] || 0.85) - WANTED[Math.floor(i)]);
+  let lost = 0;
+  want.forEach((t, k) => {
+    const w = W * units[k] / nW, others = avoid.filter(o => o !== t), ok = clean(live(t.cars), LIM);
+    const br = bricks(t.k, live(t.cars)[0]); if (br) return few(br, w).forEach((a, i, l) => put(a, w / l.length, t.n));
+    if (ok && !(t.k === "fr" && out0(ok))) return put(ok, w, t.n);
+    // pas d'ETF propre : les plus grosses actions du thème, sans celles qu'on évite
+    const l = t.pick ? BIG.map(n => A.find(a => a.k === "act" && a.name === n)).filter(a => a && PX(a) && a.pea !== false && t.pick(a) && others.every(o => o.x(a) < 0.5)).slice(0, 6) : [];
+    if (l.length > 1) l.forEach(a => put(a, w / l.length, t.n)); else { no.push(t); lost += w; }
   });
-  if (cash > 0.999) return {w: equalRisk(ZKEYS), cash};
-  Object.keys(w).forEach(k => { w[k] /= 1 - cash; });
-  return {w, cash};
-}
-function covOf(assets) {
-  const R = assets.map(fill), m = R.map(r => { let s = 0; for (let t = T - VOLW; t < T; t++) s += r[t]; return s / VOLW; });
-  return R.map((a, i) => R.map((b, j) => { let s = 0; for (let t = T - VOLW; t < T; t++) s += (a[t] - m[i]) * (b[t] - m[j]); return s / (VOLW - 1) * 52 * (i === j ? 1 : 0.9); }));
-}
-function linsolve(M, b) {
-  const n = b.length, A2 = M.map((r, i) => [...r, b[i]]);
-  for (let c = 0; c < n; c++) {
-    let p = c; for (let i = c + 1; i < n; i++) if (Math.abs(A2[i][c]) > Math.abs(A2[p][c])) p = i;
-    [A2[c], A2[p]] = [A2[p], A2[c]];
-    for (let i = 0; i < n; i++) if (i !== c) { const f = A2[i][c] / A2[c][c]; for (let k = c; k <= n; k++) A2[i][k] -= f * A2[c][k]; }
+  // le reste, réparti entre les zones
+  const rest = 1 - W + lost;
+  if (rest > 0.001) {
+    let z = ACT.map(k => { const ref = live(BASE[k])[0], hot = risk.hot && live(HOT[k]).find(a => bad(a) <= LIM), as = hot ? [hot] : bricks(k, ref) || [clean(live(BASE[k]), 0.2)].filter(Boolean); return as.length ? {k, as, a: as[0], hot} : null; }).filter(Boolean);
+    if (risk.hot && z.filter(x => x.hot).length > 1) z = z.filter(x => x.hot);              // offensif : seulement les zones qui bougent le plus
+    if (z.length) { const got = {}; ACT.forEach(k => { got[k] = [...lines.values()].reduce((q, x) => q + x.w * zoneMix(x.a)[k], 0); });       // ce que les envies couvrent déjà
+      const n = equalRiskOf(z.map(x => x.a)).map((x, k) => x * (1 - bad(z[k].a))), w = n.map((x, k) => Math.max(0, x - got[z[k].k])), s = w.reduce((q, x) => q + x, 0), use = s > 0.001 ? w : n, u = use.reduce((q, x) => q + x, 0);
+      z.forEach((x, k) => { const w = rest * use[k] / u; if (w > 0.001) few(x.as, w).forEach((a, i, l) => put(a, w / l.length, "Diversification")); }); }
+    else put(refOf("cash"), rest, "Sécurité");
   }
-  return A2.map((r, i) => r[n] / r[i]);
-}
-/* portefeuille qui découle des avis : {marché: poids}, monétaire compris */
-function visionOf(P, vis) {
-  const st = startOf(P, vis), V = k => +vis.v[k] || 0, keys = [...new Set(ACT.filter(z => refOf(z)).concat(Object.keys(st.w).filter(k => st.w[k] > 0.001), Object.keys(vis.v).filter(k => k !== "act" && V(k) && assetOf(k))))];
-  const n = keys.length, S = covOf(keys.map(assetOf)), w0 = keys.map(k => st.w[k] || 0), pi = S.map(r => DELTA * r.reduce((s, x, j) => s + x * w0[j], 0)), views = keys.map((k, i) => i).filter(i => V(keys[i]));
-  let mu = pi.slice();
-  if (views.length) {
-    const M = views.map(i => views.map(j => TAU * S[i][j] + (i === j ? TAU * S[i][i] : 0))), q = views.map(i => V(keys[i]) * NOTCH * Math.sqrt(S[i][i]) * (V(keys[i]) > 0 ? 1 : ZONES[keys[i]] ? Math.pow(Math.max(1, w0[i] / 0.25), 0.7) : 0.5)), l = linsolve(M, q);
-    mu = pi.map((x, i) => x + TAU * views.reduce((s, j, k) => s + S[i][j] * l[k], 0));
+  // le niveau de risque
+  if (risk.vol) {
+    const m = measure(new Map([...lines.values()].map(x => [x.a.id, x.w * 1e4]))), e = Math.min(1, risk.vol / m.vol);
+    lines.forEach(x => { x.w *= e; }); if (e < 0.995) put(refOf("cash"), 1 - e, "Sécurité");
   }
-  // un avis positif se voit toujours, un avis seulement négatif réduit sans supprimer
-  const unit = k => assetOf(k).k === "act" ? 0.025 : 0.05, lo = Float64Array.from(keys.map((k, i) => ZONES[k] ? (V(k) >= -1 ? 0.25 * w0[i] : 0) : V(k) > 0 ? V(k) * unit(k) : 0)), sLo = lo.reduce((s, x) => s + x, 0);
-  if (sLo > 0.7) for (let i = 0; i < n; i++) lo[i] *= 0.7 / sLo;
-  const hi = Float64Array.from(keys.map((k, i) => ZONES[k] ? 1 : V(k) > 0 ? Math.max(w0[i], V(k) * 2 * unit(k)) : w0[i]));
-  const L = DELTA * S.reduce((s, r, i) => s + r[i], 0);
-  let w = project(Float64Array.from(w0), lo, hi), y = Float64Array.from(w), t = 1;
-  for (let it = 0; it < 4000; it++) {
-    const g = y.map((_, i) => mu[i] - DELTA * S[i].reduce((s, x, j) => s + x * y[j], 0)), wn = project(y.map((v, i) => v + g[i] / L), lo, hi), tn = (1 + Math.sqrt(1 + 4 * t * t)) / 2; let d = 0;
-    for (let i = 0; i < n; i++) { y[i] = wn[i] + (t - 1) / tn * (wn[i] - w[i]); d = Math.max(d, Math.abs(wn[i] - w[i])); }
-    w = wn; t = tn; if (d < 1e-8) break;
-  }
-  const e = (1 - st.cash) * ({"-1": 0.8, "-2": 0.6}[V("act")] || 1), out = {};
-  keys.forEach((k, i) => { if (w[i] > 0.004) out[k] = w[i]; });
-  const sum = Object.values(out).reduce((s, x) => s + x, 0); Object.keys(out).forEach(k => { out[k] *= e / sum; });
-  if (e < 0.999) out.cash = 1 - e;
-  return out;
+  const out = [...lines.values()].filter(x => x.w >= 0.012), s = out.reduce((q, x) => q + x.w, 0); out.forEach(x => { x.w /= s; });
+  return {lines: out.sort((x, y) => y.w - x.w), on, no, st: measure(new Map(out.map(x => [x.a.id, x.w * 1e4])))};
 }
 
-/* ---------- de la vision aux ordres ----------
-   On cherche les montants qui s'approchent le plus des zones et des titres visés, en regardant à travers
-   chaque ligne détenue. Sans ventes, les lignes actuelles sont un plancher. */
-function proposeVision(P, set, vis) {
-  const held = new Map(P.rows.map(r => [r.a.id, r])), budget = Math.max(0, +set.add || 0), V = P.total + budget;
+/* ---------- les ordres pour y aller ----------
+   En vendant, on passe exactement au portefeuille construit. Sans vendre, les lignes actuelles restent et
+   l'argent va là où il rapproche le plus de la vision, en regardant à travers chaque ligne. */
+function ordersFor(P, B, set, sell) {
+  const held = new Map(P.rows.map(r => [r.a.id, r])), budget = Math.max(0, +set.add || 0), V = P.total + budget, ctx = {held, V, budget}, locks = new Set(set.locks);
   if (!(V > 0)) return null;
-  const target = visionOf(P, vis), ids = new Set(held.keys()), locks = new Set(set.locks), titles = Object.keys(target).filter(k => !ZONES[k]).map(k => { const a = BY.get(k); return [...ids].map(id => BY.get(id)).find(x => x && x.fam === a.fam) || a; });
-  const tw = Object.keys(target).filter(k => !ZONES[k]).map(k => target[k]), tz = zonesOf(Object.keys(target).map(k => [assetOf(k), target[k]])), list = [];
-  const add = (a, o) => { if (!a) return; let x = list.find(y => y.a.id === a.id); if (!x) { x = {a, h: held.has(a.id) ? held.get(a.id).value / V : 0, lo: 0, hi: 0}; list.push(x); } Object.assign(x, o(x)); };
-  held.forEach(h => add(h.a, x => ({lo: vis.sell && !locks.has(h.a.id) ? 0 : x.h, hi: x.h})));
-  ACT.concat("cash").forEach(z => { if (target[z] > 1e-6) add(refOf(z, ids), () => ({hi: 1})); });
-  titles.forEach(a => add(a, () => ({hi: 1})));
-  if (list.reduce((s, x) => s + x.hi, 0) < 1) list.forEach(x => { x.hi = 1; });
-  const F = list.map(x => ZK.map(z => zoneMix(x.a)[z]).concat(titles.map(a => a.id === x.a.id ? 1 : 0))), goal = ZK.map(z => tz[z]).concat(tw), q = ZK.map(z => z === "ot" ? 0.3 : 1).concat(titles.map(() => 1.5));
-  const w = nearest(list, F, goal, q), ctx = {held, V, budget}, r = toOrders(list.map((x, i) => ({a: x.a, want: w[i] * V})), ctx), st = measure(r.after);
-  if (!st) return {small: true, target};
-  const gap = m => { const part = id => m.items.filter(x => x[0].id === id).reduce((s, x) => s + x[1] / m.tot, 0); return ZK.reduce((s, z) => s + (z === "ot" ? 0 : Math.abs(m.z[z] - tz[z])), 0) + titles.reduce((s, a, i) => s + Math.abs(part(a.id) - tw[i]), 0); };
-  const now = measure(new Map(P.rows.map(x => [x.a.id, x.value]))), d0 = now ? gap(now) : 2, d1 = gap(st), reach = d0 < 0.05 || d1 < 0.05 ? 1 : Math.max(0, Math.min(1, 1 - d1 / d0));
-  let need = null;                                              // sans vendre : le montant qui diluerait assez les lignes actuelles
-  if (now) { const all = Math.max(...ACT.map(z => now.z[z] < 0.02 ? 0 : tz[z] > 0.01 ? now.z[z] * P.total / tz[z] : Infinity)); if (isFinite(all)) need = Math.max(0, all - P.total); }
-  return Object.assign(r, {st, target, reach, need});
+  let goal;
+  if (sell || !held.size) {
+    goal = B.lines.map(x => ({a: x.a, want: x.w * V})); held.forEach(h => { if (!B.lines.some(x => x.a.id === h.a.id)) goal.push({a: h.a, want: 0}); });
+    const kept = goal.filter(x => locks.has(x.a.id) && held.has(x.a.id)), over = kept.reduce((s, x) => { const v = held.get(x.a.id).value, d = Math.max(0, v - x.want); x.want = Math.max(v, x.want); return s + d; }, 0), free = goal.filter(x => !kept.includes(x)), sum = free.reduce((s, x) => s + x.want, 0);
+    if (over > 0 && sum > 0) free.forEach(x => { x.want *= Math.max(0, 1 - over / sum); });
+  } else {
+    const list = [...held.values()].map(h => ({a: h.a, h: h.value / V, lo: h.value / V, hi: h.value / V}));
+    B.lines.forEach(x => { const y = list.find(q => q.a.id === x.a.id); if (y) y.hi = 1; else list.push({a: x.a, h: 0, lo: 0, hi: 1}); });
+    const own = B.lines.filter(x => x.why.some(w => w !== "Diversification")), T = B.on.map(x => x.t);
+    const F = list.map(x => ZK.map(z => zoneMix(x.a)[z]).concat(T.map(t => t.x(x.a)), own.map(o => o.a.id === x.a.id ? 1 : 0)));
+    const g = ZK.map(z => B.st.z[z]).concat(T.map(t => expoTo(t, B.st)), own.map(o => o.w)), q = ZK.map(z => z === "ot" ? 0.3 : 1).concat(T.map(() => 1), own.map(() => 1.5));
+    const w = nearest(list, F, g, q); goal = list.map((x, i) => ({a: x.a, want: w[i] * V}));
+  }
+  const r = toOrders(goal, ctx);
+  return Object.assign(r, {st: measure(r.after)});
 }
 /* moindres carrés sous contraintes, avec un petit coût à la vente */
 function nearest(list, F, goal, q) {
