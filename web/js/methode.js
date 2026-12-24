@@ -15,7 +15,7 @@ RENDER.met = function () {
     ${row("Rendement", "Par an, dividendes compris et frais des ETF déduits, avec les poids affichés du début à la fin. Avant la création d'un ETF, un ETF large de la même zone le remplace")}
     ${row("Luxe", "Mesuré sur les 10 premières lignes des ETF")}
     ${row("Perte en krach", "Mars 2020 ou année 2022, la pire des deux, avec les poids affichés")}
-    ${row("Ordres", `Parts entières, ${eur(FEES.minBuy)} minimum par achat, frais BoursoBank Découverte`)}
+    ${row("Ordres", `Parts entières, ${eur(FEES.minBuy)} minimum par achat, frais BoursoBank Découverte. Avec un petit montant, seuls les achats qui rapprochent le plus de la vision sont proposés`)}
     ${row("Limites", "Le site ne juge pas ta vision. Tout est mesuré sur le passé")}
     ${row("Titres", "ETF Amundi et actions du SBF 120")}</div>`;
   $("met").querySelectorAll("[data-open]").forEach(b => { b.onclick = () => openDrawer(b.dataset.open); });

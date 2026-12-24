@@ -33,6 +33,7 @@ function readPositions(text) {
 
 function openFill() {
   const dlg = $("dialog"), list = [];                           // [{a, q, p}]
+  let plus = S.demo || !S.set.add ? "" : nf(S.set.add, 0);        // ce que je peux ajouter
   const draw = () => {
     const tot = list.reduce((s, x) => s + x.q * PX(x.a), 0);
     dlg.innerHTML = `<button class="close" id="fX" aria-label="Fermer">×</button><h2>Remplir mon PEA</h2>
@@ -40,6 +41,7 @@ function openFill() {
       <div class="fr">${list.map((x, i) => `<div class="od"><div>${esc(nick(x.a))}<small>${esc(x.a.ticker)}</small></div><span class="num">${num(x.q, x.q % 1 ? 2 : 0)} × ${nf(x.p, 2)}</span><b class="num">${eur(x.q * PX(x.a))}</b><button class="ic" data-i="${i}" aria-label="Retirer ${esc(nick(x.a))}">×</button></div>`).join("")}</div>
       <p class="void" id="fMsg" aria-live="polite"></p>
       <details><summary>Importer depuis ma banque</summary><textarea id="fT" rows="4" placeholder="Colle ici le tableau de tes positions (avec les codes ISIN)" aria-label="Tableau de positions"></textarea><button class="btn" id="fF">Choisir un fichier CSV</button></details>
+      <div class="plus"><span>Je peux ajouter</span><label class="money"><input id="fA" class="num" inputmode="numeric" placeholder="0" value="${plus}" aria-label="Je peux ajouter">€</label></div>
       <div class="foot"><span class="num">${list.length ? eur(tot) : ""}</span><span class="sp"></span><button class="btn primary big" id="fGo">${list.length ? `Enregistrer ${list.length} ligne${list.length > 1 ? "s" : ""}` : "Enregistrer"}</button></div>`;
     let cur = null;
     bindPicker(dlg.querySelector(".pick"), a => { cur = a; $("fP").value = num(PX(a), 2); $("fQ").focus(); }, null, true);
@@ -49,10 +51,12 @@ function openFill() {
     const take = t => { const r = readPositions(t); r.found.forEach(x => { const i = list.findIndex(y => y.a === x.a); if (i >= 0) list[i] = x; else list.push(x); }); draw(); $("fMsg").textContent = [r.found.length ? `${r.found.length} ligne${r.found.length > 1 ? "s" : ""} reconnue${r.found.length > 1 ? "s" : ""}` : "", r.miss.length ? `pas encore dans le catalogue : ${r.miss.join(", ")}` : ""].filter(Boolean).join(", ") || "Aucun code ISIN reconnu"; };
     $("fT").oninput = e => { if (e.target.value.length > 14) take(e.target.value); };
     $("fF").onclick = () => { const f = document.createElement("input"); f.type = "file"; f.accept = ".csv,.txt,text/csv"; f.onchange = () => { if (f.files[0]) f.files[0].text().then(take); }; f.click(); };
+    $("fA").oninput = e => { plus = e.target.value; }; $("fA").onkeydown = e => { if (e.key === "Enter") $("fGo").click(); };
     $("fX").onclick = closeAll;
     $("fGo").onclick = () => {
       if (!list.length) return toast("Ajoute au moins une ligne");
       if (S.demo) { S.tx = []; S.demo = false; S.set.locks = []; S.vis = VIS0(); }
+      S.set.add = Math.max(0, Math.round(numOf(plus) || 0)); S.set.own = true;
       const d = today(); list.forEach(x => S.tx.push({u: uid(), k: "A", d, id: x.a.id, q: x.q, p: +x.p.toFixed(4), f: 0})); S.started = true;
       save(); closeAll(); setMode("pf"); toast("PEA enregistré");
     };

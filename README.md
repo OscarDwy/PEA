@@ -18,7 +18,7 @@ Les positions restent dans le navigateur. Rien n'est envoyé à un serveur.
 3. Chaque ETF est regardé en transparence (pays, secteurs, premières lignes) et remplacé s'il contient trop de ce qui est évité. À défaut d'ETF, le site prend les plus grandes actions du thème.
 4. Un plafond sur un pays mélange deux portefeuilles, avec et sans ce pays, juste ce qu'il faut pour l'atteindre. Sur un secteur, les ETF larges sont remplacés zone par zone par des ETF sectoriels.
 5. Le niveau de risque règle la volatilité, jamais le rendement : 6 % pour Prudent et 10 % pour Modéré, avec du monétaire ; 100 % actions pour Dynamique ; des marchés plus volatils (Nasdaq-100, Asie émergente, banques européennes) pour Offensif. Le rendement sur 1, 5 et 10 ans de chaque niveau est affiché à côté.
-6. Les ordres sont en parts entières, frais compris. Sans ventes, le site cherche les achats qui rapprochent le plus de la vision (moindres carrés sous contraintes, gradient projeté).
+6. Les ordres partent de la valeur du PEA et du montant ajouté, en parts entières, 100 € minimum par achat, frais compris. Avec un petit budget, les combinaisons de lignes possibles sont comparées et la plus proche de la vision est gardée. Le site indique aussi le versement qu'il faudrait pour y arriver sans vendre. Sans ventes, le site cherche les achats qui rapprochent le plus de la vision (moindres carrés sous contraintes, gradient projeté).
 
 Avant la création d'un ETF récent, le calcul utilise les ETF larges de ses zones.
 

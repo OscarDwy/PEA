@@ -89,6 +89,7 @@ function normalize(s) {
   s.set = Object.assign(def.set, s.set || {});
   s.vis = s.vis && s.vis.t ? Object.assign(VIS0(), s.vis) : VIS0();
   s.set.locks = s.set.locks || [];
+  if (!s.demo && !s.set.own && s.set.add === 3000) s.set.add = 0;          // montant de l'ancien exemple, resté après la saisie du vrai PEA
   s.set.crit = Object.assign(CRIT0(), s.set.crit || {});
   s.set.crit.rules = (s.set.crit.rules || []).filter(r => r && r.n && (r.f === "countries" || r.f === "sectors"));
   s.set.crit.excl = s.set.crit.excl || [];
@@ -342,11 +343,9 @@ function bindPicker(root, onPick, filter, quiet) {              // quiet : la li
   };
   inp.addEventListener("focus", () => { inp.select(); show(); });
   inp.addEventListener("input", show);
-  list.addEventListener("mousedown", ev => {
-    const d = ev.target.closest("[data-id]"); if (!d) return;
-    ev.preventDefault();
-    const a = BY.get(d.dataset.id); inp.value = short(a.name); list.hidden = true; inp.blur(); onPick(a);
-  });
+  const pick = d => { const a = BY.get(d.dataset.id); inp.value = short(a.name); list.hidden = true; inp.blur(); onPick(a); };
+  list.addEventListener("mousedown", ev => { const d = ev.target.closest("[data-id]"); if (d) { ev.preventDefault(); pick(d); } });
+  inp.addEventListener("keydown", ev => { const d = ev.key === "Enter" && !list.hidden && inp.value.trim() && list.querySelector("[data-id]"); if (d) { ev.preventDefault(); pick(d); } });
   inp.addEventListener("blur", () => setTimeout(() => { list.hidden = true; }, 150));
 }
 

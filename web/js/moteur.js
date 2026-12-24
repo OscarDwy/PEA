@@ -268,12 +268,12 @@ function compose(wants, avoid, risk, only, held, amount) {
   return folio([...lines.values()], no);
 }
 
-/* ---------- les ordres pour y aller ----------
-   En vendant, on passe exactement au portefeuille construit. Sans vendre, les lignes actuelles restent et
-   l'argent va là où il rapproche le plus de la vision, en regardant à travers chaque ligne. */
-function ordersFor(P, B, set, sell) {
-  const held = new Map(P.rows.map(r => [r.a.id, r])), budget = Math.max(0, +set.add || 0), V = P.total + budget, ctx = {held, V, budget}, locks = new Set(set.locks);
-  if (!(V > 0)) return null;
+/* Montants à détenir pour se rapprocher du portefeuille B avec ce qu'on a déjà et ce qu'on ajoute.
+   Sans vente, une ligne ne peut que grossir : l'argent neuf va là où il corrige le plus. */
+function aimFor(P, B, budget, sell, locks) {
+  const held = new Map(P.rows.map(r => [r.a.id, r])), V = P.total + budget, T = B.on.map(x => x.t), own = B.lines.filter(x => x.why.some(w => w !== "Diversification"));
+  const vec = a => ZK.map(z => zoneMix(a)[z]).concat(T.map(t => t.x(a)), own.map(o => o.a.id === a.id ? 1 : 0)), want = ZK.map(z => B.st.z[z]).concat(T.map(t => expoTo(t, B.st)), own.map(o => o.w)), q = ZK.map(z => z === "ot" ? 0.3 : 1).concat(T.map(() => 1), own.map(() => 1.5));
+  const caps = B.on.map((x, k) => x.s < 0 ? [ZK.length + k, Math.max(x.q || 0, want[ZK.length + k])] : null).filter(Boolean);
   let goal;
   if (sell || !held.size) {
     goal = B.lines.map(x => ({a: x.a, want: x.w * V})); held.forEach(h => { if (!B.lines.some(x => x.a.id === h.a.id)) goal.push({a: h.a, want: 0}); });
@@ -282,13 +282,24 @@ function ordersFor(P, B, set, sell) {
   } else {
     const list = [...held.values()].map(h => ({a: h.a, h: h.value / V, lo: h.value / V, hi: h.value / V}));
     B.lines.forEach(x => { const y = list.find(q => q.a.id === x.a.id); if (y) y.hi = 1; else list.push({a: x.a, h: 0, lo: 0, hi: 1}); });
-    const own = B.lines.filter(x => x.why.some(w => w !== "Diversification")), T = B.on.map(x => x.t);
-    const F = list.map(x => ZK.map(z => zoneMix(x.a)[z]).concat(T.map(t => t.x(x.a)), own.map(o => o.a.id === x.a.id ? 1 : 0)));
-    const g = ZK.map(z => B.st.z[z]).concat(T.map(t => expoTo(t, B.st)), own.map(o => o.w)), q = ZK.map(z => z === "ot" ? 0.3 : 1).concat(T.map(() => 1), own.map(() => 1.5));
-    const w = nearest(list, F, g, q); goal = list.map((x, i) => ({a: x.a, want: w[i] * V}));
+    const w = nearest(list, list.map(x => vec(x.a)), want, q); goal = list.map((x, i) => ({a: x.a, want: w[i] * V}));
   }
-  const r = toOrders(goal, ctx);
-  return Object.assign(r, {st: measure(r.after)});
+  goal.forEach(x => { x.f = vec(x.a); });
+  return {goal, held, V, budget, want, q, caps, free: sell, locks};
+}
+function ordersFor(P, B, budget, sell, locks) {
+  if (!(P.total + budget > 0)) return null;
+  const r = settle(aimFor(P, B, budget, sell, new Set(locks))); return Object.assign(r, {st: measure(r.after)});
+}
+/* versement à partir duquel la vision est tenue sans rien vendre ; null si aucun montant raisonnable n'y suffit */
+function neededFor(P, B, locks) {
+  if (!P.rows.length) return Math.ceil(Math.max(...B.lines.map(x => Math.ceil(FEES.minBuy / PX(x.a) - 1e-9) * PX(x.a) / x.w)) / 10) * 10;      // de quoi acheter chaque ligne
+  const L = new Set(locks), on = B.on.filter(x => !B.no.includes(x.t)); if (!on.length) return null;
+  const ok = m => { const A = aimFor(P, B, m + P.cash, false, L); return on.every(x => { const e = A.goal.reduce((s, y) => s + y.want * x.t.x(y.a), 0) / A.V, g = expoTo(x.t, B.st); return x.s < 0 ? e <= Math.max(x.q || 0, g) + 0.002 : e >= g - 0.03; }); };
+  if (ok(0)) return 0;
+  let hi = Math.max(100, P.total / 4); while (!ok(hi)) { hi *= 2; if (hi > 10 * P.total || hi + P.total > 150000) return null; }
+  let lo = hi > Math.max(100, P.total / 4) ? hi / 2 : 0; for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
+  const u = hi < 1000 ? 10 : hi < 5000 ? 50 : 100; return Math.ceil(hi / u) * u;
 }
 /* moindres carrés sous contraintes, avec un petit coût à la vente */
 function nearest(list, F, goal, q) {
@@ -317,38 +328,46 @@ function project(v, lo, hi) {
   return out;
 }
 
-/* ordres en parts entières, frais compris */
-function toOrders(goal, ctx) {
-  const {held, V, budget} = ctx, orders = [], after = new Map([...held].map(([id, h]) => [id, h.value]));
-  let cash = budget;
-  goal.forEach(({a, want}) => {
-    const h = held.get(a.id); if (!h) return;
-    const px = PX(a), extra = h.value - want; if (extra < Math.max(FEES.minBuy, 0.01 * V)) return;
-    const n = want < px ? h.q : Math.min(h.q, Math.floor(extra / px + 1e-9)); if (!(n > 0)) return;
-    const amt = n * px, fee = sellFee(a, amt);
-    orders.push({k: "V", a, n, amt, fee}); cash += amt - fee; after.set(a.id, Math.max(0, h.value - amt));
+/* Des montants visés aux ordres : parts entières, 100 € minimum par achat, frais compris. Avec un petit budget on ne peut pas
+   tout acheter : chaque combinaison de lignes est essayée, puis ajustée part par part pour finir au plus près de la vision. */
+function settle({goal, held, V, budget, want, q, caps, free, locks}) {
+  const X = goal.map(g => { const h = held.get(g.a.id); return {a: g.a, f: g.f, want: g.want, px: PX(g.a), v: h ? h.value : 0, q: h ? h.q : 0, sell: free && !locks.has(g.a.id)}; }).filter(x => x.px), n = X.length, K = want.length;
+  const low = x => Math.ceil(FEES.minBuy / x.px - 1e-9), cost = (x, d) => !d ? 0 : d > 0 ? d * x.px + buyFee(x.a, d * x.px) : d * x.px + sellFee(x.a, -d * x.px), spent = d => { let s = 0; for (let i = 0; i < n; i++) s += cost(X[i], d[i]); return s; };
+  const score = d => {                                          // écart à la vision, plafonds d'abord, puis argent qui dort et nombre d'ordres
+    let tot = 0, extra = 0; const e = new Float64Array(K);
+    for (let i = 0; i < n; i++) { const v = X[i].v + d[i] * X[i].px; tot += v; for (let k = 0; k < K; k++) e[k] += v * X[i].f[k]; if (d[i]) extra += 0.0003 + (d[i] < 0 ? -0.01 * d[i] * X[i].px / V : 0); }
+    if (!(tot > 0)) return 9;
+    let s = extra + 0.6 * Math.pow(Math.max(0, budget - spent(d)) / V, 2); for (let k = 0; k < K; k++) s += q[k] * Math.pow(e[k] / tot - want[k], 2);
+    caps.forEach(([k, m]) => { s += 25 * Math.pow(Math.max(0, e[k] / tot - m - 0.003), 2); });
+    return s;
+  };
+  const base = X.map(x => { const over = x.v - x.want; return !x.sell || over < Math.max(Math.min(FEES.minBuy, 0.05 * V), 0.01 * V) ? 0 : x.want < x.px / 2 ? -x.q : -Math.min(x.q, Math.round(over / x.px)); });
+  const cash = budget - spent(base), cand = X.map((x, i) => i).filter(i => X[i].want - X[i].v > 0.005 * V && low(X[i]) * X[i].px <= cash + 1e-9).sort((i, j) => X[j].want - X[j].v - X[i].want + X[i].v);
+  const fill = set => {
+    const d = base.slice(), need = set.reduce((s, i) => s + X[i].want - X[i].v, 0), goalOf = i => cash * (X[i].want - X[i].v) / need;
+    set.forEach(i => { d[i] = Math.max(low(X[i]), Math.floor(goalOf(i) / X[i].px + 1e-9)); });
+    let left = budget - spent(d);
+    while (left < -1e-9) { const i = set.filter(i => d[i] > low(X[i])).sort((i, j) => d[j] * X[j].px - goalOf(j) - d[i] * X[i].px + goalOf(i))[0]; if (i == null) return null; const c = cost(X[i], d[i]), m = Math.max(1, Math.min(d[i] - low(X[i]), Math.ceil(-left / X[i].px))); d[i] -= m; left += c - cost(X[i], d[i]); }
+    for (let g = 0; g < 2000; g++) { let b = null; set.forEach(i => { const c = cost(X[i], d[i] + 1) - cost(X[i], d[i]), gap = goalOf(i) - d[i] * X[i].px; if (c <= left + 1e-9 && (!b || gap > b.gap)) b = {i, c, gap}; }); if (!b) break; d[b.i]++; left -= b.c; }
+    return d;
+  };
+  const sets = [[]], h = Math.min(cand.length, 6); for (let m = 1; m < 1 << h; m++) sets.push(cand.slice(0, h).filter((_, k) => m >> k & 1)); for (let k = h + 1; k <= cand.length; k++) sets.push(cand.slice(0, k));
+  const tries = sets.map(z => z.length ? fill(z) : base.slice()).filter(Boolean).map(d => ({d, s: score(d)})).sort((a, b) => a.s - b.s).slice(0, 3);
+  const up = (i, d) => d >= 0 && d < low(X[i]) ? low(X[i]) : Math.min(d + 1, d < 0 ? 0 : Infinity), down = (i, d) => d > 0 ? d <= low(X[i]) ? 0 : d - 1 : X[i].sell && X[i].q + d > 1e-9 ? Math.max(-X[i].q, d - 1) : d, buy = new Set(cand);
+  tries.forEach(t => {
+    for (let it = 0; it < 60; it++) {
+      let b = null; const test = d => { if (spent(d) > budget + 1e-9) return; const s = score(d); if (s < t.s - 1e-6 && (!b || s < b.s)) b = {d, s}; };
+      for (let i = 0; i < n; i++) {
+        const D = down(i, t.d[i]), one = t.d.slice(); if (D !== t.d[i]) { one[i] = D; test(one); }
+        if (buy.has(i) || t.d[i] < 0) { const o = t.d.slice(); o[i] = up(i, o[i]); test(o); }
+        if (D !== t.d[i]) buy.forEach(j => { if (j === i) return; const o = one.slice(); o[j] = up(j, o[j]); const room = Math.floor((budget - spent(o)) / X[j].px); if (room > 0 && room < 40) o[j] += room; test(o); });
+      }
+      if (!b) break; t.d = b.d; t.s = b.s;
+    }
   });
-  const cost = (x, n) => n ? n * x.px + buyFee(x.a, n * x.px) : 0;
-  let buys = goal.map(({a, want}) => ({a, px: PX(a), need: want - (after.get(a.id) || 0), n: 0})).filter(x => x.px && x.need > 0.005 * V).sort((x, y) => y.need - x.need);
-  while (buys.length > 1 && buys.reduce((s, x) => s + Math.max(FEES.minBuy, Math.min(x.need, x.px)), 0) > cash) buys.pop();     // petit budget : moins de lignes
-  const sum = buys.reduce((s, x) => s + x.need, 0), k = sum > 0 ? cash / sum : 0;
-  let spent = 0;
-  buys.forEach(x => {
-    x.goal = x.need * k; x.min = Math.ceil(FEES.minBuy / x.px - 1e-9);
-    let n = Math.max(x.min, Math.floor(x.goal / x.px + 1e-9));
-    while (n >= x.min && spent + cost(x, n) > cash + 1e-9) n--;
-    x.n = n >= x.min ? n : 0; spent += cost(x, x.n);
-  });
-  for (let g = 0; g < 2000; g++) {                              // le reste, une part à la fois, là où il manque le plus
-    let best = null;
-    buys.forEach(x => { const d = cost(x, x.n + 1) - cost(x, x.n); if (!x.n || spent + d > cash + 1e-9) return; const gap = x.goal - x.n * x.px; if (gap > x.px * -0.5 && (!best || gap > best.gap)) best = {x, d, gap}; });
-    if (!best) break;
-    best.x.n++; spent += best.d;
-  }
-  buys.filter(x => x.n).sort((x, y) => y.n * y.px - x.n * x.px).forEach(x => {
-    const amt = x.n * x.px; orders.push({k: "A", a: x.a, n: x.n, amt, fee: buyFee(x.a, amt)}); after.set(x.a.id, (after.get(x.a.id) || 0) + amt);
-  });
-  return {orders, after, fees: orders.reduce((s, o) => s + o.fee, 0), left: Math.max(0, cash - spent)};
+  const d = tries.sort((a, b) => a.s - b.s)[0].d, orders = [], after = new Map();
+  X.forEach((x, i) => { const v = x.v + d[i] * x.px; if (v > 0.01) after.set(x.a.id, v); if (d[i]) { const amt = Math.abs(d[i]) * x.px; orders.push({k: d[i] > 0 ? "A" : "V", a: x.a, n: Math.abs(d[i]), amt, fee: d[i] > 0 ? buyFee(x.a, amt) : sellFee(x.a, amt)}); } });
+  return {orders: orders.sort((a, b) => a.k === b.k ? b.amt - a.amt : a.k === "V" ? -1 : 1), after, fees: orders.reduce((s, o) => s + o.fee, 0), left: Math.max(0, budget - spent(d))};
 }
 
 /* nom court d'un titre : l'indice suivi plutôt que le nom commercial (le code le suit toujours à l'écran) */

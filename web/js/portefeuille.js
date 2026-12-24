@@ -42,12 +42,12 @@ function realPerf(P) {
 function loadDemo() {
   const t0 = Math.max(0, T - 53), d0 = new Date(DATA.weeks[t0] * 864e5).toISOString().slice(0, 10);
   S.tx = [];
-  [["FR001400U5Q4", 4200], ["FR0011871128", 2300], ["FR0011871110", 1700]].forEach(([id, amt]) => {
+  [["FR001400U5Q4", 540], ["FR0011871128", 260], ["FR0011871110", 180]].forEach(([id, amt]) => {
     const a = BY.get(id); if (!a) return;
     const k = t0 - a.w0, px = k >= 0 ? PX(a) * a.w[k] / a.w[a.w.length - 1] : PX(a);
     S.tx.push({u: uid(), k: "A", d: d0, id, q: Math.max(1, Math.round(amt / px)), p: +px.toFixed(3), f: 0});
   });
-  S.demo = true; S.set.add = 3000; S.vis = VIS0(); S.vis.t = {us: -1, fr: 1}; S.vis.q = {us: 0.2}; save();
+  S.demo = true; S.set.add = 400; S.vis = VIS0(); S.vis.t = {us: -1, fr: 1}; S.vis.q = {us: 0.2}; save();
 }
 
 /* ---------- répartition par zone, pays, secteur ou entreprise ---------- */
