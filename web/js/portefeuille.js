@@ -39,6 +39,8 @@ function realPerf(P) {
 }
 
 /* portefeuille d'exemple : ce que voit un nouveau visiteur */
+/* l'ancien exemple (8 200 € investis), gardé par le navigateur et jamais modifié */
+const oldDemo = () => { const was = {FR001400U5Q4: 4200, FR0011871128: 2300, FR0011871110: 1700}; return S.demo === true && S.tx.length === 3 && S.tx.every(t => t.k === "A" && was[t.id] && Math.abs(t.q * t.p - was[t.id]) <= t.p); };
 function loadDemo() {
   const t0 = Math.max(0, T - 53), d0 = new Date(DATA.weeks[t0] * 864e5).toISOString().slice(0, 10);
   S.tx = [];
@@ -47,7 +49,7 @@ function loadDemo() {
     const k = t0 - a.w0, px = k >= 0 ? PX(a) * a.w[k] / a.w[a.w.length - 1] : PX(a);
     S.tx.push({u: uid(), k: "A", d: d0, id, q: Math.max(1, Math.round(amt / px)), p: +px.toFixed(3), f: 0});
   });
-  S.demo = true; S.set.add = 400; S.vis = VIS0(); S.vis.t = {us: -1, fr: 1}; S.vis.q = {us: 0.2}; save();
+  S.demo = 2; S.set.add = 400; S.vis = VIS0(); S.vis.t = {us: -1, fr: 1}; S.vis.q = {us: 0.2}; save();
 }
 
 /* ---------- répartition par zone, pays, secteur ou entreprise ---------- */
@@ -88,6 +90,7 @@ function paintMap(M) {
 /* ---------- la page ---------- */
 function renderPf() {
   if (!S.tx.length && !S.started) loadDemo();
+  else if (oldDemo()) { const v = S.vis; loadDemo(); S.vis = v; save(); }
   $("pf").innerHTML = `<div class="wrap">
     ${demoBar()}
     <div class="hero"><div><h1 class="num" id="tot"></h1><p id="gain" class="num"></p></div><button class="btn primary big" id="go">Construire</button></div>
